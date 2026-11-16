@@ -1,46 +1,45 @@
-import { useEffect, useLayoutEffect } from 'react'
-import { useAuthStore } from '@/stores/useAuthStore'
-import { useThemeStore } from '@/stores/useThemeStore'
+import { useEffect, useLayoutEffect } from "react";
+import { useAuthStore } from "@/stores/useAuthStore";
+import { useThemeStore } from "@/stores/useThemeStore";
 
-import Login from '@/pages/Login'
-import Dashboard from '@/pages/Dashboard'
+import Login from "@/pages/login/Login";
+import Dashboard from "@/pages/dashboard/Dashboard";
 
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
-import ProtectedRoute from './routes/ProtectedRoute'
-import Register from './pages/Register'
-import AppLayout from './layouts/AppLayout'
-import Profile from './pages/Profile'
-import Budget from './pages/Budget'
-import Categories from './pages/Categories'
-import Expenses from './pages/Expenses'
+import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import ProtectedRoute from "./routes/ProtectedRoute";
+import Register from "./pages/register/Register";
+import AppLayout from "./layouts/AppLayout";
+import Profile from "./pages/profile/Profile";
+import Budget from "./pages/budget/Budget";
+import Categories from "./pages/categories/Categories";
+import Expenses from "./pages/expenses/Expenses";
 
 function App() {
-  const initialize = useAuthStore((state) => state.initialize)
-  const user = useAuthStore((state) => state.user)
-  const theme = useThemeStore((state) => state.theme)
+  const initialize = useAuthStore((state) => state.initialize);
+  const user = useAuthStore((state) => state.user);
+  const theme = useThemeStore((state) => state.theme);
 
   useLayoutEffect(() => {
-    document.documentElement.classList.toggle('dark', theme === 'dark')
-  }, [theme])
+    document.documentElement.classList.toggle("dark", theme === "dark");
+  }, [theme]);
 
   useEffect(() => {
-    let cleanup: (() => void) | undefined
-    let isMounted = true
+    let cleanup: (() => void) | undefined;
+    let isMounted = true;
 
     initialize().then((unsubscribe) => {
       if (isMounted) {
-        cleanup = unsubscribe
-
+        cleanup = unsubscribe;
       } else {
-        unsubscribe()
+        unsubscribe();
       }
-    })
+    });
 
     return () => {
-      isMounted = false
-      cleanup?.()
-    }
-  }, [initialize])
+      isMounted = false;
+      cleanup?.();
+    };
+  }, [initialize]);
 
   return (
     <BrowserRouter>
@@ -68,7 +67,7 @@ function App() {
         <Route path="*" element={<Navigate to="/dashboard" replace />} />
       </Routes>
     </BrowserRouter>
-  )
+  );
 }
 
-export default App
+export default App;

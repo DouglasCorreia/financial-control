@@ -1,0 +1,40 @@
+# Visão do projeto
+
+## Produto e objetivo
+
+Save Money é uma aplicação web de controle financeiro pessoal. Permite registrar salário e despesas, organizar gastos por categorias e acompanhar pagamentos e saldo disponível.
+
+O público é formado por pessoas que desejam acompanhar suas próprias finanças. Cada conta acessa seus próprios dados financeiros.
+
+## Funcionalidades existentes
+
+- Autenticação: cadastro, login, logout e rotas privadas.
+- Perfil: atualização do nome e alteração de senha.
+- Salário: cadastro e atualização do valor usado no acompanhamento financeiro.
+- Categorias: criação, edição e exclusão, com nome e cor configurável.
+- Despesas: criação, edição, exclusão individual e em lote, associação com categorias, filtros, ordenação, seleção e paginação.
+- Pagamentos: acompanhamento dos estados `A pagar`, `Pago` e `Atrasado`.
+- Dashboard: resumo de salário, gastos e saldo, com gráficos de despesas por período e categoria.
+- Interface: temas claro e escuro, valores em reais e apresentação em português brasileiro.
+
+## Fluxo principal
+
+1. O usuário cria uma conta ou entra com e-mail e senha.
+2. Registra seu salário e organiza suas categorias.
+3. Cadastra despesas com valor, data, categoria e status de pagamento.
+4. Acompanha e atualiza as despesas na listagem.
+5. Consulta o dashboard para visualizar sua situação financeira.
+
+## Regras e limites
+
+- O acesso a dados financeiros depende da autenticação e do isolamento por usuário no Supabase, com RLS.
+- Valores de salário e despesas são positivos, conforme os schemas dos formulários.
+- As cores das categorias são configuráveis pelo usuário e devem ser preservadas nas visualizações.
+- Operações de exclusão usam confirmação; operações em andamento devem manter os bloqueios de interface existentes.
+- O produto está em desenvolvimento. Novos requisitos devem ser documentados em [PRDs](prd/README.md), sem serem apresentados como funcionalidades disponíveis antes da implementação.
+
+## Referências
+
+- [Arquitetura técnica](architecture.md)
+- [Design e interface](DESIGN.md)
+- [Índice da documentação](README.md)

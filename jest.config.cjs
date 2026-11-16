@@ -1,21 +1,22 @@
 module.exports = {
-  testEnvironment: 'jsdom',
-  testMatch: ['<rootDir>/src/**/*.test.ts?(x)'],
+  testEnvironment: "jsdom",
+  testMatch: ["<rootDir>/src/**/*.test.ts?(x)"],
   moduleNameMapper: {
-    '^@/(.*)$': '<rootDir>/src/$1',
+    "^@/(.*)$": "<rootDir>/src/$1",
   },
   transform: {
-    '^.+\\.tsx?$': [
-      'ts-jest',
+    "^.+\\.tsx?$": [
+      "ts-jest",
       {
         tsconfig: {
-          module: 'CommonJS',
-          moduleResolution: 'Node',
-          types: ['jest', 'vite/client'],
-          jsx: 'react-jsx',
+          lib: ["ES2023", "DOM"],
+          module: "CommonJS",
+          moduleResolution: "Node",
+          types: ["jest", "vite/client"],
+          jsx: "react-jsx",
           verbatimModuleSyntax: false,
         },
       },
     ],
   },
-}
+};

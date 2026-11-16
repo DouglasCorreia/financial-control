@@ -1,6 +1,6 @@
-import { Outlet } from 'react-router-dom'
+import { Outlet } from "react-router-dom";
 
-import AppHeader from '@/components/header/AppHeader'
+import AppHeader from "@/components/layout/header/AppHeader";
 
 export default function AppLayout() {
   return (
@@ -11,5 +11,5 @@ export default function AppLayout() {
         <Outlet />
       </main>
     </div>
-  )
+  );
 }

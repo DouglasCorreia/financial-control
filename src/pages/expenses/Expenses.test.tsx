@@ -1,0 +1,449 @@
+import { act, type ComponentProps } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import type { Expense, FinancialStore } from "@/types";
+import { useFinancialStore } from "@/stores/useFinancialStore";
+import Expenses from "./Expenses";
+
+jest.mock("@/stores/useAuthStore", () => ({
+  useAuthStore: (selector: (state: { user: { id: string } }) => unknown) =>
+    selector({ user: { id: "user-test" } }),
+}));
+jest.mock("@/stores/useFinancialStore", () => ({
+  useFinancialStore: jest.fn(),
+}));
+jest.mock("@/pages/expenses/components/ExpenseDialog", () => ({
+  __esModule: true,
+  default: (
+    props: ComponentProps<
+      typeof import("@/pages/expenses/components/ExpenseDialog").default
+    >
+  ) =>
+    props.open ? (
+      <div
+        data-testid="expense-dialog"
+        data-edit-id={props.expense?.id}
+        data-duplicate-id={props.initialExpense?.id}
+      >
+        <button
+          onClick={() =>
+            void props.onSubmit({
+              nome: "Alterada",
+              valor: 100,
+              data_gasto: "2026-11-20",
+              categoria_id: "category-test",
+              descricao: "",
+              status_pagamento: "a_pagar",
+            })
+          }
+        >
+          Salvar teste
+        </button>
+      </div>
+    ) : null,
+}));
+jest.mock("@/pages/expenses/components/ExpenseAlerts", () => ({
+  __esModule: true,
+  default: (
+    props: ComponentProps<
+      typeof import("@/pages/expenses/components/ExpenseAlerts").default
+    >
+  ) => (
+    <>
+      {props.expenseToDelete && (
+        <button
+          data-delete-id={props.expenseToDelete.id}
+          onClick={() => void props.onConfirmDelete()}
+        >
+          Confirmar exclusão
+        </button>
+      )}
+      {props.deleteSelectedOpen && (
+        <button onClick={() => void props.onConfirmDeleteSelected()}>
+          Confirmar selecionadas
+        </button>
+      )}
+    </>
+  ),
+}));
+jest.mock("@/pages/expenses/components/ExpenseFiltersDialog", () => ({
+  __esModule: true,
+  default: (
+    props: ComponentProps<
+      typeof import("@/pages/expenses/components/ExpenseFiltersDialog").default
+    >
+  ) =>
+    props.open ? (
+      <>
+        <button onClick={() => props.onCategoryChange("category-test")}>
+          Filtrar categoria teste
+        </button>
+        <button onClick={() => props.onPaymentStatusChange("pago")}>
+          Filtrar pagas teste
+        </button>
+        <button onClick={props.onClearFilters}>Limpar teste</button>
+      </>
+    ) : null,
+}));
+
+const firstExpense: Expense = {
+  id: "expense-1",
+  user_id: "user-test",
+  nome: "Combustível",
+  valor: 500,
+  data_gasto: "2026-11-30",
+  status_pagamento: "a_pagar",
+  categoria_id: "category-test",
+  descricao: "Usado: R$ 100,00",
+  created_at: null,
+};
+const secondExpense: Expense = {
+  ...firstExpense,
+  id: "expense-2",
+  nome: "Internet",
+  valor: 99.9,
+  status_pagamento: "pago",
+  categoria_id: null,
+  descricao: null,
+};
+
+describe("Expenses table", () => {
+  let container: HTMLDivElement;
+  let root: Root;
+  let state: FinancialStore;
+
+  beforeAll(() =>
+    Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
+  );
+  beforeEach(() => {
+    state = {
+      expenses: [firstExpense, secondExpense],
+      categories: [
+        {
+          id: "category-test",
+          user_id: "user-test",
+          nome: "Carro",
+          cor: null,
+          created_at: null,
+        },
+      ],
+      salary: null,
+      selectedMonth: 11,
+      selectedYear: 2026,
+      isLoading: false,
+      error: null,
+      setActiveUserId: jest.fn(),
+      setPeriod: jest.fn(),
+      loadExpenses: jest.fn(),
+      loadCategories: jest.fn(),
+      loadSalary: jest.fn(),
+      saveSalary: jest.fn(),
+      createCategory: jest.fn(),
+      updateCategory: jest.fn(),
+      deleteCategory: jest.fn(),
+      createExpense: jest.fn().mockResolvedValue(true),
+      updateExpense: jest.fn().mockResolvedValue(true),
+      deleteExpense: jest.fn().mockResolvedValue(true),
+      deleteAllExpenses: jest.fn().mockResolvedValue(true),
+    };
+    jest
+      .mocked(useFinancialStore)
+      .mockImplementation((selector) => selector(state));
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+  });
+  afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+    jest.clearAllMocks();
+  });
+
+  const render = () => act(() => root.render(<Expenses />));
+  const click = (label: string) => {
+    const button = Array.from(
+      document.querySelectorAll<HTMLButtonElement>("button")
+    ).find(
+      (element) =>
+        element.getAttribute("aria-label") === label ||
+        element.textContent?.trim() === label
+    );
+    expect(button).toBeDefined();
+    act(() => button?.click());
+  };
+  const rows = () => container.querySelectorAll("tbody tr");
+
+  const openColumn = async (label: string) => {
+    await act(async () => click(`Opções de ${label}`));
+  };
+  const fillColumn = async (label: string, value: string) => {
+    const input = Array.from(
+      document.querySelectorAll<HTMLInputElement>("input")
+    ).find((element) => element.getAttribute("aria-label") === label);
+    expect(input).toBeDefined();
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        "value"
+      )?.set?.call(input, value);
+      input?.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+  };
+
+  it("orders all filtered expenses before pagination and resets the page when ordering changes", async () => {
+    state.expenses = Array.from({ length: 31 }, (_, index) => ({
+      ...firstExpense,
+      id: `sort-${index}`,
+      nome: `Despesa ${index}`,
+      valor: 31 - index,
+    }));
+    render();
+    click("Ir para a página 2");
+    await openColumn("Valor");
+    await act(async () => click("Crescente"));
+    expect(rows()).toHaveLength(30);
+    expect(rows()[0].textContent).toContain("Despesa 30");
+    expect(
+      container.querySelector('th[aria-sort="ascending"]')?.textContent
+    ).toBe("Valor");
+    expect(state.expenses[0].valor).toBe(31);
+    await openColumn("Valor");
+    await act(async () => click("Decrescente"));
+    expect(rows()[0].textContent).toContain("Despesa 0");
+    await openColumn("Nome");
+    await act(async () => click("Crescente"));
+    expect(
+      container.querySelector('th[aria-sort="ascending"]')?.textContent
+    ).toBe("Nome");
+    expect(
+      container.querySelectorAll('th[aria-sort="ascending"]')
+    ).toHaveLength(1);
+    await openColumn("Nome");
+    await act(async () => click("Limpar ordenação"));
+    expect(
+      container.querySelectorAll(
+        'th[aria-sort="ascending"], th[aria-sort="descending"]'
+      )
+    ).toHaveLength(0);
+    expect(rows()[0].textContent).toContain("Despesa 0");
+  });
+
+  it("keeps column filters available for empty results and clears them from the header", async () => {
+    render();
+    await openColumn("Nome");
+    await fillColumn("Filtrar nome", "não existe");
+    expect(rows()).toHaveLength(0);
+    expect(container.textContent).toContain(
+      "Nenhuma despesa encontrada com os filtros selecionados."
+    );
+    expect(container.querySelector("thead")).not.toBeNull();
+    await act(async () => click("Limpar filtro"));
+    expect(rows()).toHaveLength(2);
+    await fillColumn("Filtrar nome", "COMBUSTIVEL");
+    expect(rows()).toHaveLength(1);
+  });
+
+  it("combines date and value ranges from column headers", async () => {
+    render();
+    await openColumn("Data");
+    await fillColumn("Data inicial", "2026-11-30");
+    await fillColumn("Data final", "2026-11-30");
+    await act(async () => click("Crescente"));
+    await openColumn("Valor");
+    await fillColumn("Valor mínimo", "400");
+    await fillColumn("Valor máximo", "500");
+    expect(rows()).toHaveLength(1);
+    expect(rows()[0].textContent).toContain("Combustível");
+  });
+
+  it("combines status and category selections and clears all column filters with the global control", async () => {
+    render();
+    const selectFilter = async (label: string, value: string) => {
+      const select = document.querySelector<HTMLSelectElement>(
+        `select[aria-label="${label}"]`
+      );
+      expect(select).not.toBeNull();
+      await act(async () => {
+        if (select) select.value = value;
+        select?.dispatchEvent(new Event("change", { bubbles: true }));
+      });
+    };
+    await openColumn("Status");
+    await selectFilter("Filtrar status", "pago");
+    expect(rows()).toHaveLength(1);
+    expect(rows()[0].textContent).toContain("Internet");
+    await act(async () => click("Crescente"));
+    await openColumn("Categoria");
+    await selectFilter("Filtrar categoria", "uncategorized");
+    expect(rows()).toHaveLength(1);
+    await selectFilter("Filtrar categoria", "category-test");
+    expect(rows()).toHaveLength(0);
+    await act(async () => click("Crescente"));
+    click("Filtros (2)");
+    click("Limpar teste");
+    expect(rows()).toHaveLength(2);
+    expect(
+      container.querySelector('[aria-label$=", filtro ativo"]')
+    ).toBeNull();
+  });
+
+  it("shows every field in its own column with Brazilian formatting and fallbacks", () => {
+    render();
+    expect(
+      Array.from(
+        container.querySelectorAll("thead th"),
+        (cell) => cell.textContent
+      )
+    ).toEqual([
+      "Seleção",
+      "Nome",
+      "Status",
+      "Data",
+      "Categoria",
+      "Valor",
+      "Descrição",
+      "Ações",
+    ]);
+    expect(rows()).toHaveLength(2);
+    const cells = rows()[0].querySelectorAll("td");
+    expect(
+      Array.from(cells)
+        .slice(1, 7)
+        .map((cell) => cell.textContent?.replace(/\s/g, " "))
+    ).toEqual([
+      "Combustível",
+      "A pagar",
+      "30/11/2026",
+      "Carro",
+      "R$ 500,00",
+      "Usado: R$ 100,00",
+    ]);
+    expect(rows()[1].querySelectorAll("td")[4].textContent).toBe(
+      "Sem categoria"
+    );
+    expect(rows()[1].querySelectorAll("td")[6].textContent).toBe("—");
+    expect(
+      container.querySelector('[aria-label="Modo de visualização"]')
+    ).toBeNull();
+  });
+
+  it.each(["Editar", "Duplicar", "Excluir"])(
+    "opens %s for the clicked row",
+    (action) => {
+      render();
+      click(`${action} Internet`);
+      if (action === "Excluir") {
+        expect(
+          container
+            .querySelector("[data-delete-id]")
+            ?.getAttribute("data-delete-id")
+        ).toBe(secondExpense.id);
+      } else {
+        const attribute =
+          action === "Editar" ? "data-edit-id" : "data-duplicate-id";
+        expect(
+          container
+            .querySelector('[data-testid="expense-dialog"]')
+            ?.getAttribute(attribute)
+        ).toBe(secondExpense.id);
+      }
+    }
+  );
+
+  it("preserves selection across pagination and deletes only selected expenses", async () => {
+    state.expenses = Array.from({ length: 31 }, (_, index) => ({
+      ...firstExpense,
+      id: `expense-${index}`,
+      nome: `Despesa ${index}`,
+    }));
+    render();
+    expect(rows()).toHaveLength(30);
+    act(() =>
+      container
+        .querySelector<HTMLInputElement>(
+          'input[aria-label="Selecionar Despesa 0 para exclusão"]'
+        )
+        ?.click()
+    );
+    click("Ir para a página 2");
+    expect(rows()).toHaveLength(1);
+    expect(rows()[0].textContent).toContain("Despesa 30");
+    click("Ir para a página 1");
+    expect(
+      container.querySelector<HTMLInputElement>(
+        'input[aria-label="Selecionar Despesa 0 para exclusão"]'
+      )?.checked
+    ).toBe(true);
+    click("Excluir despesas selecionadas");
+    await act(async () => click("Confirmar selecionadas"));
+    expect(state.deleteExpense).toHaveBeenCalledTimes(1);
+    expect(state.deleteExpense).toHaveBeenCalledWith("expense-0");
+  });
+
+  it("preserves category, payment status and month filters and empty messages", () => {
+    state.expenses = [
+      firstExpense,
+      { ...secondExpense, data_gasto: "2026-10-20" },
+    ];
+    render();
+    click("Filtros (0)");
+    click("Filtrar categoria teste");
+    expect(rows()).toHaveLength(1);
+    expect(rows()[0].textContent).toContain("Combustível");
+    click("Filtrar pagas teste");
+    expect(container.textContent).toContain(
+      "Nenhuma despesa encontrada com os filtros selecionados."
+    );
+    click("Limpar teste");
+    const monthCard = Array.from(
+      container.querySelectorAll<HTMLElement>('[role="button"]')
+    ).find((element) => element.textContent?.includes("Outubro de 2026"));
+    expect(monthCard).toBeDefined();
+    act(() => monthCard?.click());
+    expect(rows()).toHaveLength(1);
+    expect(rows()[0].textContent).toContain("Internet");
+  });
+
+  it("blocks row actions and selection while an operation is pending", async () => {
+    let finish: ((value: boolean) => void) | undefined;
+    jest.mocked(state.deleteExpense).mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        })
+    );
+    render();
+    click("Excluir Internet");
+    await act(async () => click("Confirmar exclusão"));
+    expect(
+      Array.from(
+        container.querySelectorAll<HTMLButtonElement>("tbody button")
+      ).every((button) => button.disabled)
+    ).toBe(true);
+    expect(
+      Array.from(
+        container.querySelectorAll<HTMLInputElement>("tbody input")
+      ).every((input) => input.disabled)
+    ).toBe(true);
+    expect(
+      Array.from(
+        container.querySelectorAll<HTMLButtonElement>("thead button")
+      ).every((button) => button.disabled)
+    ).toBe(true);
+    await act(async () => finish?.(true));
+    expect(
+      container.querySelector<HTMLButtonElement>("tbody button")?.disabled
+    ).toBe(false);
+  });
+
+  it("keeps loading, error and no-expenses states", () => {
+    state.expenses = [];
+    state.error = "Falha ao carregar despesas.";
+    render();
+    expect(container.textContent).toContain("Nenhuma despesa cadastrada.");
+    expect(container.textContent).toContain("Falha ao carregar despesas.");
+    state.isLoading = true;
+    render();
+    expect(container.querySelector("table")).toBeNull();
+    expect(container.querySelector(".animate-spin")).not.toBeNull();
+  });
+});

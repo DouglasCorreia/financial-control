@@ -73,6 +73,18 @@ Aplicação web para controle financeiro pessoal. O usuário pode cadastrar seu 
 - Row Level Security (RLS) para isolamento dos dados por usuário
 - [Recharts](https://recharts.org/) para gráficos do dashboard
 
+## Documentação
+
+A documentação do projeto está centralizada em [`docs/`](docs/README.md).
+
+- [Visão do produto](docs/project-overview.md)
+- [Arquitetura técnica e organização de pastas](docs/architecture.md)
+- [Design e padrões de interface](docs/DESIGN.md)
+- [Requisitos de produto (PRDs)](docs/prd/README.md)
+- [Instruções para agentes](AGENTS.md)
+
+Toda página possui sua própria pasta, mesmo com um único arquivo. Consulte o padrão completo na documentação de arquitetura.
+
 ## Status do projeto
 
 Projeto em desenvolvimento, com autenticação, controle de salário, categorias, despesas e dashboard financeiro já implementados.

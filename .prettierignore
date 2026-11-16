@@ -1,0 +1,8 @@
+node_modules/
+dist/
+build/
+coverage/
+.husky/_/
+.agents/
+.claude/
+package-lock.json
