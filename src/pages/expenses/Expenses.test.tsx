@@ -22,6 +22,7 @@ jest.mock("@/pages/expenses/components/ExpenseDialog", () => ({
       <div
         data-testid="expense-dialog"
         data-edit-id={props.expense?.id}
+        data-edit-description={props.expense?.descricao}
         data-duplicate-id={props.initialExpense?.id}
       >
         <button
@@ -172,8 +173,11 @@ describe("Expenses table", () => {
   };
   const rows = () => container.querySelectorAll("tbody tr");
 
-  const openColumn = async (label: string) => {
-    await act(async () => click(`Opções de ${label}`));
+  const openSort = async (label: string) => {
+    await act(async () => click(`Ordenar por ${label}`));
+  };
+  const openFilter = async (label: string) => {
+    await act(async () => click(`Filtrar ${label}`));
   };
   const fillColumn = async (label: string, value: string) => {
     const input = Array.from(
@@ -198,7 +202,7 @@ describe("Expenses table", () => {
     }));
     render();
     click("Ir para a página 2");
-    await openColumn("Valor");
+    await openSort("Valor");
     await act(async () => click("Crescente"));
     expect(rows()).toHaveLength(30);
     expect(rows()[0].textContent).toContain("Despesa 30");
@@ -206,10 +210,10 @@ describe("Expenses table", () => {
       container.querySelector('th[aria-sort="ascending"]')?.textContent
     ).toBe("Valor");
     expect(state.expenses[0].valor).toBe(31);
-    await openColumn("Valor");
+    await openSort("Valor");
     await act(async () => click("Decrescente"));
     expect(rows()[0].textContent).toContain("Despesa 0");
-    await openColumn("Nome");
+    await openSort("Nome");
     await act(async () => click("Crescente"));
     expect(
       container.querySelector('th[aria-sort="ascending"]')?.textContent
@@ -217,7 +221,7 @@ describe("Expenses table", () => {
     expect(
       container.querySelectorAll('th[aria-sort="ascending"]')
     ).toHaveLength(1);
-    await openColumn("Nome");
+    await openSort("Nome");
     await act(async () => click("Limpar ordenação"));
     expect(
       container.querySelectorAll(
@@ -229,7 +233,7 @@ describe("Expenses table", () => {
 
   it("keeps column filters available for empty results and clears them from the header", async () => {
     render();
-    await openColumn("Nome");
+    await openFilter("Nome");
     await fillColumn("Filtrar nome", "não existe");
     expect(rows()).toHaveLength(0);
     expect(container.textContent).toContain(
@@ -244,11 +248,11 @@ describe("Expenses table", () => {
 
   it("combines date and value ranges from column headers", async () => {
     render();
-    await openColumn("Data");
+    await openFilter("Data");
     await fillColumn("Data inicial", "2026-11-30");
     await fillColumn("Data final", "2026-11-30");
-    await act(async () => click("Crescente"));
-    await openColumn("Valor");
+    await act(async () => click("Filtrar Data, filtro ativo"));
+    await openFilter("Valor");
     await fillColumn("Valor mínimo", "400");
     await fillColumn("Valor máximo", "500");
     expect(rows()).toHaveLength(1);
@@ -267,17 +271,17 @@ describe("Expenses table", () => {
         select?.dispatchEvent(new Event("change", { bubbles: true }));
       });
     };
-    await openColumn("Status");
+    await openFilter("Status");
     await selectFilter("Filtrar status", "pago");
     expect(rows()).toHaveLength(1);
     expect(rows()[0].textContent).toContain("Internet");
-    await act(async () => click("Crescente"));
-    await openColumn("Categoria");
+    await act(async () => click("Filtrar Status, filtro ativo"));
+    await openFilter("Categoria");
     await selectFilter("Filtrar categoria", "uncategorized");
     expect(rows()).toHaveLength(1);
     await selectFilter("Filtrar categoria", "category-test");
     expect(rows()).toHaveLength(0);
-    await act(async () => click("Crescente"));
+    await act(async () => click("Filtrar Categoria, filtro ativo"));
     click("Filtros (2)");
     click("Limpar teste");
     expect(rows()).toHaveLength(2);
@@ -286,7 +290,45 @@ describe("Expenses table", () => {
     ).toBeNull();
   });
 
-  it("shows every field in its own column with Brazilian formatting and fallbacks", () => {
+  it("keeps sorting and filtering in separate controls in the column headers", async () => {
+    render();
+
+    for (const label of ["Nome", "Status", "Data", "Categoria", "Valor"]) {
+      const header = Array.from(container.querySelectorAll("th")).find(
+        (cell) => cell.textContent === label
+      );
+      expect(
+        Array.from(header?.querySelectorAll("button") ?? [], (button) =>
+          button.getAttribute("aria-label")
+        )
+      ).toEqual([`Ordenar por ${label}`, `Filtrar ${label}`]);
+    }
+
+    await openFilter("Categoria");
+    const filter = document.querySelector(
+      '[data-slot="popover-content"][data-open]'
+    );
+    expect(
+      filter?.querySelector('select[aria-label="Filtrar categoria"]')
+    ).not.toBeNull();
+    expect(filter?.textContent).toContain("Limpar filtro");
+    expect(filter?.textContent).not.toMatch(
+      /Crescente|Decrescente|Limpar ordenação/
+    );
+    await openFilter("Categoria");
+
+    await openSort("Categoria");
+    const sort = document.querySelector(
+      '[data-slot="popover-content"][data-open]'
+    );
+    expect(sort?.textContent).toMatch(
+      /Crescente.*Decrescente.*Limpar ordenação/
+    );
+    expect(sort?.querySelector("select")).toBeNull();
+    expect(sort?.textContent).not.toContain("Limpar filtro");
+  });
+
+  it("shows the listing columns with Brazilian formatting and keeps the description in editing", () => {
     render();
     expect(
       Array.from(
@@ -300,30 +342,55 @@ describe("Expenses table", () => {
       "Data",
       "Categoria",
       "Valor",
-      "Descrição",
       "Ações",
     ]);
     expect(rows()).toHaveLength(2);
     const cells = rows()[0].querySelectorAll("td");
     expect(
       Array.from(cells)
-        .slice(1, 7)
+        .slice(1, 6)
         .map((cell) => cell.textContent?.replace(/\s/g, " "))
-    ).toEqual([
-      "Combustível",
-      "A pagar",
-      "30/11/2026",
-      "Carro",
-      "R$ 500,00",
-      "Usado: R$ 100,00",
-    ]);
+    ).toEqual(["Combustível", "A pagar", "30/11/2026", "Carro", "R$ 500,00"]);
     expect(rows()[1].querySelectorAll("td")[4].textContent).toBe(
       "Sem categoria"
     );
-    expect(rows()[1].querySelectorAll("td")[6].textContent).toBe("—");
+    expect(cells).toHaveLength(7);
+    expect(container.querySelector("table")?.textContent).not.toContain(
+      firstExpense.descricao
+    );
     expect(
       container.querySelector('[aria-label="Modo de visualização"]')
     ).toBeNull();
+    click("Editar Combustível");
+    expect(
+      container
+        .querySelector('[data-testid="expense-dialog"]')
+        ?.getAttribute("data-edit-description")
+    ).toBe(firstExpense.descricao);
+  });
+
+  it("uses configured category colors and a neutral tag when no color is available", () => {
+    const category = state.categories[0];
+    state.categories = [
+      { ...category, cor: "#2563eb" },
+      { ...category, id: "category-no-color", nome: "Internet" },
+    ];
+    state.expenses = [
+      firstExpense,
+      { ...secondExpense, categoria_id: "category-no-color" },
+      { ...secondExpense, id: "expense-3" },
+    ];
+    render();
+
+    const categoryTag = (index: number) =>
+      rows()[index].querySelector<HTMLElement>("td:nth-child(5) span");
+
+    expect(categoryTag(0)?.textContent).toBe("Carro");
+    expect(categoryTag(0)?.style.color).toBe("rgb(37, 99, 235)");
+    expect(categoryTag(1)?.textContent).toBe("Internet");
+    expect(categoryTag(1)?.style.color).toBe("");
+    expect(categoryTag(2)?.textContent).toBe("Sem categoria");
+    expect(categoryTag(2)?.style.color).toBe("");
   });
 
   it.each(["Editar", "Duplicar", "Excluir"])(
@@ -379,12 +446,15 @@ describe("Expenses table", () => {
     expect(state.deleteExpense).toHaveBeenCalledWith("expense-0");
   });
 
-  it("preserves category, payment status and month filters and empty messages", () => {
+  it("lists expenses without the spending summary and preserves filtering", async () => {
     state.expenses = [
       firstExpense,
       { ...secondExpense, data_gasto: "2026-10-20" },
     ];
     render();
+    expect(container.textContent).not.toContain("Resumo dos gastos");
+    expect(container.textContent).not.toContain("Todos os meses");
+    expect(rows()).toHaveLength(2);
     click("Filtros (0)");
     click("Filtrar categoria teste");
     expect(rows()).toHaveLength(1);
@@ -394,11 +464,9 @@ describe("Expenses table", () => {
       "Nenhuma despesa encontrada com os filtros selecionados."
     );
     click("Limpar teste");
-    const monthCard = Array.from(
-      container.querySelectorAll<HTMLElement>('[role="button"]')
-    ).find((element) => element.textContent?.includes("Outubro de 2026"));
-    expect(monthCard).toBeDefined();
-    act(() => monthCard?.click());
+    await openFilter("Data");
+    await fillColumn("Data inicial", "2026-10-01");
+    await fillColumn("Data final", "2026-10-31");
     expect(rows()).toHaveLength(1);
     expect(rows()[0].textContent).toContain("Internet");
   });

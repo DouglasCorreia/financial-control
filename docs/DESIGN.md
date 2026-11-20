@@ -135,6 +135,9 @@ Os controles usam cantos moderadamente arredondados: botões em torno de 8px, ra
 - **Input:** use o campo compartilhado com borda semântica, foco visível e rótulo/mensagem de validação associados.
 - **Payment status:** exiba os nomes localizados “A pagar”, “Pago” e “Atrasado”, além da associação amarelo, verde e vermelho.
 - **Financial data:** formate valores em BRL e datas em pt-BR. Categorias preservam sua cor configurada pelo usuário, com fallback apenas quando não há cor definida.
+- **Tags de categoria:** na listagem de despesas, use a cor configurada no texto e em um fundo suave. Categorias sem cor e despesas sem categoria usam uma tag neutra.
+- **Cabeçalhos de despesas:** use botões separados com ícones de setas para ordenar e de funil para filtrar. Indique a direção da ordenação e destaque o funil quando o filtro da coluna estiver ativo.
+- **Ações de despesas:** mantenha os botões de editar, duplicar e excluir com a mesma largura na tabela.
 - **Charts:** preserve legenda, tooltip e correspondência de cor por série ou categoria; adapte o conteúdo a larguras menores.
 - **Icons:** use Lucide React, alinhado ao texto e dimensionado conforme os controles existentes.
 

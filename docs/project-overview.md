@@ -22,7 +22,7 @@ O público é formado por pessoas que desejam acompanhar suas próprias finança
 1. O usuário cria uma conta ou entra com e-mail e senha.
 2. Registra seu salário e organiza suas categorias.
 3. Cadastra despesas com valor, data, categoria e status de pagamento.
-4. Acompanha e atualiza as despesas na listagem.
+4. Acompanha e atualiza as despesas na listagem, com filtro por intervalo de datas na coluna Data.
 5. Consulta o dashboard para visualizar sua situação financeira.
 
 ## Regras e limites
@@ -30,6 +30,8 @@ O público é formado por pessoas que desejam acompanhar suas próprias finança
 - O acesso a dados financeiros depende da autenticação e do isolamento por usuário no Supabase, com RLS.
 - Valores de salário e despesas são positivos, conforme os schemas dos formulários.
 - As cores das categorias são configuráveis pelo usuário e devem ser preservadas nas visualizações.
+- A listagem de despesas exibe as categorias como tags. Para consultar a descrição de uma despesa na listagem, abra o formulário pelo ícone de edição.
+- Nos cabeçalhos da listagem de despesas, o ícone de setas abre as opções de ordenação e o funil abre o filtro da coluna.
 - Operações de exclusão usam confirmação; operações em andamento devem manter os bloqueios de interface existentes.
 - O produto está em desenvolvimento. Novos requisitos devem ser documentados em [PRDs](prd/README.md), sem serem apresentados como funcionalidades disponíveis antes da implementação.
 

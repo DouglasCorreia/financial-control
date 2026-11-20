@@ -9,7 +9,7 @@ import type { ExpenseFormData } from "@/pages/expenses/expense.schema";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import {
   Table,
   TableBody,
@@ -72,35 +72,13 @@ const formatCurrency = (value: number) =>
 const formatDate = (value: string) =>
   new Intl.DateTimeFormat("pt-BR").format(new Date(`${value}T00:00:00`));
 
-const monthFormatter = new Intl.DateTimeFormat("pt-BR", {
-  month: "long",
-  year: "numeric",
-});
-
-const getExpenseMonthKey = (value: string) => {
-  const date = new Date(`${value}T00:00:00`);
-
-  if (Number.isNaN(date.getTime())) return "";
-
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
-};
-
-const formatMonthLabel = (monthKey: string) => {
-  const [year, month] = monthKey.split("-").map(Number);
-  const label = monthFormatter.format(new Date(year, month - 1, 1));
-
-  return label.charAt(0).toUpperCase() + label.slice(1);
-};
-
 export default function Expenses() {
   const user = useAuthStore((state) => state.user);
 
   const categories = useFinancialStore((state) => state.categories);
   const expenses = useFinancialStore((state) => state.expenses);
-  const salary = useFinancialStore((state) => state.salary);
   const loadCategories = useFinancialStore((state) => state.loadCategories);
   const loadExpenses = useFinancialStore((state) => state.loadExpenses);
-  const loadSalary = useFinancialStore((state) => state.loadSalary);
   const createExpense = useFinancialStore((state) => state.createExpense);
   const updateExpense = useFinancialStore((state) => state.updateExpense);
   const deleteExpense = useFinancialStore((state) => state.deleteExpense);
@@ -120,7 +98,6 @@ export default function Expenses() {
     () => new Set()
   );
   const [filterOpen, setFilterOpen] = useState(false);
-  const [selectedMonth, setSelectedMonth] = useState("all");
   const [selectedCategoryId, setSelectedCategoryId] = useState("all");
   const [selectedPaymentStatus, setSelectedPaymentStatus] = useState("all");
   const [isActionLoading, setIsActionLoading] = useState(false);
@@ -129,51 +106,14 @@ export default function Expenses() {
   const [columnFilters, setColumnFilters] =
     useState<ExpenseColumnFilters>(EMPTY_COLUMN_FILTERS);
 
-  const salaryValue = salary ? Number(salary.valor) : null;
-
   const categoryById = useMemo(
     () => new Map(categories.map((category) => [category.id, category])),
     [categories]
   );
 
-  const monthlyExpenseSummaries = useMemo(() => {
-    const totals = new Map<string, { total: number; count: number }>();
-
-    expenses.forEach((expense) => {
-      const monthKey = getExpenseMonthKey(expense.data_gasto);
-      if (!monthKey) return;
-
-      const current = totals.get(monthKey);
-
-      totals.set(monthKey, {
-        total: (current?.total ?? 0) + Number(expense.valor),
-        count: (current?.count ?? 0) + 1,
-      });
-    });
-
-    return Array.from(totals.entries())
-      .sort(([firstMonth], [secondMonth]) =>
-        secondMonth.localeCompare(firstMonth)
-      )
-      .map(([key, summary]) => ({
-        key,
-        label: formatMonthLabel(key),
-        remaining: salaryValue === null ? null : salaryValue - summary.total,
-        ...summary,
-      }));
-  }, [expenses, salaryValue]);
-
-  const totalExpenseValue = useMemo(
-    () => expenses.reduce((total, expense) => total + Number(expense.valor), 0),
-    [expenses]
-  );
-
   const filteredExpenses = useMemo(
     () =>
       expenses.filter((expense) => {
-        const matchesMonth =
-          selectedMonth === "all" ||
-          getExpenseMonthKey(expense.data_gasto) === selectedMonth;
         const matchesCategory =
           selectedCategoryId === "all" ||
           (selectedCategoryId === "uncategorized"
@@ -184,7 +124,6 @@ export default function Expenses() {
           expense.status_pagamento === selectedPaymentStatus;
 
         return (
-          matchesMonth &&
           matchesCategory &&
           matchesPaymentStatus &&
           matchesColumnFilters(expense, columnFilters)
@@ -192,7 +131,6 @@ export default function Expenses() {
       }),
     [
       expenses,
-      selectedMonth,
       selectedCategoryId,
       selectedPaymentStatus,
       categoryById,
@@ -219,8 +157,7 @@ export default function Expenses() {
 
     void loadCategories(user.id);
     void loadExpenses(user.id);
-    void loadSalary(user.id);
-  }, [user, loadCategories, loadExpenses, loadSalary]);
+  }, [user, loadCategories, loadExpenses]);
 
   const openCreateDialog = () => {
     if (isActionLoading) return;
@@ -359,13 +296,7 @@ export default function Expenses() {
     setCurrentPage(1);
   };
 
-  const handleMonthChange = (monthKey: string) => {
-    setSelectedMonth(monthKey);
-    setCurrentPage(1);
-  };
-
   const clearFilters = () => {
-    setSelectedMonth("all");
     setSelectedCategoryId("all");
     setSelectedPaymentStatus("all");
     setColumnFilters(EMPTY_COLUMN_FILTERS);
@@ -373,7 +304,6 @@ export default function Expenses() {
   };
 
   const activeFilterCount = [
-    selectedMonth !== "all",
     selectedCategoryId !== "all",
     selectedPaymentStatus !== "all",
     columnFilters.name.trim() !== "",
@@ -480,81 +410,6 @@ export default function Expenses() {
       />
       {error && <p className="text-sm text-destructive">{error}</p>}
 
-      {expenses.length > 0 && (
-        <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          <h2 className="text-md font-semibold block w-full sm:col-span-2 md:col-span-3">
-            Resumo dos gastos
-          </h2>
-
-          <Card
-            className={`min-w-0 cursor-pointer transition-colors hover:ring-2 hover:ring-chateau-green-300 ${
-              selectedMonth === "all" ? "ring-2 ring-chateau-green-400" : ""
-            }`}
-            role="button"
-            tabIndex={0}
-            aria-pressed={selectedMonth === "all"}
-            onClick={() => handleMonthChange("all")}
-            onKeyDown={(event) => {
-              if (event.key === "Enter" || event.key === " ") {
-                event.preventDefault();
-                handleMonthChange("all");
-              }
-            }}
-          >
-            <CardHeader>
-              <CardTitle className="text-base">Todos os meses</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <p className="text-lg font-bold">
-                {formatCurrency(totalExpenseValue)}
-              </p>
-              <p className="text-sm text-muted-foreground">
-                {expenses.length}{" "}
-                {expenses.length === 1 ? "despesa" : "despesas"}
-              </p>
-            </CardContent>
-          </Card>
-
-          {monthlyExpenseSummaries.map((month) => (
-            <Card
-              key={month.key}
-              className={`min-w-0 cursor-pointer transition-colors hover:ring-2 hover:ring-chateau-green-300 ${
-                selectedMonth === month.key
-                  ? "ring-2 ring-chateau-green-400"
-                  : ""
-              }`}
-              role="button"
-              tabIndex={0}
-              aria-pressed={selectedMonth === month.key}
-              onClick={() => handleMonthChange(month.key)}
-              onKeyDown={(event) => {
-                if (event.key === "Enter" || event.key === " ") {
-                  event.preventDefault();
-                  handleMonthChange(month.key);
-                }
-              }}
-            >
-              <CardHeader>
-                <CardTitle className="text-base">{month.label}</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <p className="text-sm font-medium text-muted-foreground">
-                  {month.remaining === null
-                    ? "Salário não cadastrado"
-                    : `Saldo restante: ${formatCurrency(month.remaining)}`}
-                </p>
-                <p className="text-lg font-bold">
-                  {formatCurrency(month.total)}
-                </p>
-                <p className="text-sm text-muted-foreground">
-                  {month.count} {month.count === 1 ? "despesa" : "despesas"}
-                </p>
-              </CardContent>
-            </Card>
-          ))}
-        </div>
-      )}
-
       <div className="mt-4 flex min-w-0 flex-col gap-3">
         <h2 id="expenses-list-title" className="text-md font-semibold">
           Listagem de despesas
@@ -564,18 +419,14 @@ export default function Expenses() {
           <div className="min-w-0 overflow-hidden rounded-xl border border-border bg-card text-card-foreground">
             <Table
               aria-labelledby="expenses-list-title"
-              className="min-w-[1100px] table-fixed"
+              className="min-w-[850px] table-fixed"
             >
               <TableHeader>
                 <TableRow>
                   <TableHead scope="col" className="w-20">
                     Seleção
                   </TableHead>
-                  <TableHead
-                    scope="col"
-                    className="w-[16%]"
-                    aria-sort={columnAriaSort("nome")}
-                  >
+                  <TableHead scope="col" aria-sort={columnAriaSort("nome")}>
                     {columnOptions(
                       "nome",
                       "Nome",
@@ -669,7 +520,6 @@ export default function Expenses() {
                   </TableHead>
                   <TableHead
                     scope="col"
-                    className="w-[15%]"
                     aria-sort={columnAriaSort("categoria_id")}
                   >
                     {columnOptions(
@@ -744,7 +594,6 @@ export default function Expenses() {
                       </>
                     )}
                   </TableHead>
-                  <TableHead scope="col">Descrição</TableHead>
                   <TableHead scope="col" className="w-40 text-center">
                     Ações
                   </TableHead>
@@ -788,18 +637,27 @@ export default function Expenses() {
                       </TableCell>
                       <TableCell>{formatDate(expense.data_gasto)}</TableCell>
                       <TableCell className="whitespace-normal wrap-anywhere">
-                        {category?.nome ?? "Sem categoria"}
+                        <span
+                          className="inline-block max-w-full rounded-md border border-border bg-muted px-2.5 py-1 text-xs"
+                          style={
+                            category?.cor
+                              ? {
+                                  backgroundColor: `color-mix(in srgb, ${category.cor} 15%, var(--card))`,
+                                  color: category.cor,
+                                }
+                              : undefined
+                          }
+                        >
+                          {category?.nome ?? "Sem categoria"}
+                        </span>
                       </TableCell>
                       <TableCell className="text-right tabular-nums">
                         {formatCurrency(expense.valor)}
                       </TableCell>
-                      <TableCell className="whitespace-normal wrap-anywhere text-muted-foreground">
-                        {expense.descricao || "—"}
-                      </TableCell>
                       <TableCell>
-                        <div className="flex items-center justify-center gap-2">
+                        <div className="grid grid-cols-3 items-center gap-2">
                           <Button
-                            className="btn-edit-w-max px-2"
+                            className="btn-edit"
                             size="icon"
                             type="button"
                             onClick={() => openEditDialog(expense)}
@@ -809,7 +667,7 @@ export default function Expenses() {
                             <Pencil />
                           </Button>
                           <Button
-                            className="btn-edit-w-max px-2"
+                            className="btn-edit"
                             size="icon"
                             type="button"
                             onClick={() => openDuplicateDialog(expense)}
@@ -821,7 +679,7 @@ export default function Expenses() {
                           <Button
                             variant="destructive"
                             size="icon"
-                            className="cursor-pointer"
+                            className="btn-danger"
                             type="button"
                             onClick={() => setExpenseToDelete(expense)}
                             disabled={isLoading || isActionLoading}
