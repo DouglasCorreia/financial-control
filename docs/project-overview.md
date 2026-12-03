@@ -11,7 +11,7 @@ O público é formado por pessoas que desejam acompanhar suas próprias finança
 - Autenticação: cadastro, login, logout e rotas privadas.
 - Perfil: atualização do nome e alteração de senha.
 - Salário: cadastro e atualização do valor usado no acompanhamento financeiro.
-- Categorias: criação, edição e exclusão, com nome e cor configurável.
+- Categorias: listagem em tabela, criação, edição e exclusão, com nome e cor configurável.
 - Despesas: criação, edição, exclusão individual e em lote, associação com categorias, filtros, ordenação, seleção e paginação.
 - Pagamentos: acompanhamento dos estados `A pagar`, `Pago` e `Atrasado`.
 - Dashboard: resumo de salário, gastos e saldo, com gráficos de despesas por período e categoria.

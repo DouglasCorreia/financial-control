@@ -45,6 +45,34 @@ src/
 - Testes acompanham os arquivos que verificam, com sufixo `.test.ts` ou `.test.tsx`.
 - Use `@/` entre pastas e imports relativos para arquivos próximos. Preserve contratos e evite camadas e abstrações sem necessidade concreta.
 
+### Tabelas reutilizáveis
+
+Use `DataTable<T>` de `components/common/data-table/DataTable` para montar as tabelas de listagem. Passe as linhas na ordem de exibição, a chave estável de cada registro em `getRowKey` e o ID do título em `labelledBy`. Cada coluna define o cabeçalho e como renderizar a célula. As opções `sort` e `filter` configuram os controles do cabeçalho. A página aplica as regras de ordenação, filtro e paginação e apresenta os estados de carregamento e vazio.
+
+O exemplo mostra uma coluna simples e uma com filtro de texto. A tela mantém `query` em estado, usa seu valor para preparar as linhas e passa o resultado em `rows`.
+
+```tsx
+const columns: DataTableColumn<Item>[] = [
+  { id: "code", label: "Código", renderCell: (item) => item.code },
+  {
+    id: "name",
+    label: "Nome",
+    renderCell: (item) => item.name,
+    filter: {
+      active: query.trim() !== "",
+      content: (
+        <Input
+          aria-label="Buscar nome"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+        />
+      ),
+      onClear: () => setQuery(""),
+    },
+  },
+];
+```
+
 ## Inicialização e rotas
 
 `main.tsx` monta `App` dentro de `StrictMode`. `App.tsx` inicializa a sessão, cuida da limpeza da inscrição de autenticação, aplica o tema e compõe as rotas.

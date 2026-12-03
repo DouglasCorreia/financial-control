@@ -11,21 +11,17 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent } from "@/components/ui/card";
 import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
+  DataTable,
+  type DataTableColumn,
+} from "@/components/common/data-table/DataTable";
 import ExpenseAlerts from "@/pages/expenses/components/ExpenseAlerts";
 import ExpenseDialog from "@/pages/expenses/components/ExpenseDialog";
 import ExpenseFiltersDialog from "@/pages/expenses/components/ExpenseFiltersDialog";
 import GlobalLoading from "@/components/common/GlobalLoading";
+import CategoryTag from "@/components/common/CategoryTag";
 import PageHeader from "@/components/common/PageHeader";
 import ActionButtonGroup from "@/components/common/ActionButtonGroup";
 import ExpenseSelectionCheckbox from "@/pages/expenses/components/ExpenseSelectionCheckbox";
-import ExpenseColumnHeader from "@/pages/expenses/components/ExpenseColumnHeader";
 import {
   matchesColumnFilters,
   sortExpenses,
@@ -318,36 +314,266 @@ export default function Expenses() {
     setCurrentPage(1);
   };
 
-  const columnDirection = (column: ExpenseSortColumn) =>
-    sort?.column === column ? sort.direction : null;
-  const columnAriaSort = (column: ExpenseSortColumn) =>
-    columnDirection(column) === "asc"
-      ? "ascending"
-      : columnDirection(column) === "desc"
-        ? "descending"
-        : "none";
-
-  const columnOptions = (
+  const columnControls = (
     column: ExpenseSortColumn,
-    label: string,
-    filtered: boolean,
-    onClearFilter: () => void,
-    children: ReactNode
-  ) => (
-    <ExpenseColumnHeader
-      label={label}
-      direction={columnDirection(column)}
-      filtered={filtered}
-      disabled={isActionLoading}
-      onSort={(direction) => {
+    active: boolean,
+    onClear: () => void,
+    content: ReactNode
+  ) => ({
+    sort: {
+      direction: sort?.column === column ? sort.direction : null,
+      onChange: (direction: ExpenseSort["direction"] | null) => {
         setSort(direction ? { column, direction } : null);
         setCurrentPage(1);
-      }}
-      onClearFilter={onClearFilter}
-    >
-      {children}
-    </ExpenseColumnHeader>
-  );
+      },
+    },
+    filter: { active, onClear, content },
+    disabled: isActionLoading,
+  });
+
+  const columns: DataTableColumn<Expense>[] = [
+    {
+      id: "selection",
+      label: "Seleção",
+      headerClassName: "w-20",
+      cellClassName: "text-center",
+      renderCell: (expense) => (
+        <ExpenseSelectionCheckbox
+          checked={selectedExpenseIds.has(expense.id)}
+          disabled={isActionLoading}
+          label={`Selecionar ${expense.nome} para exclusão`}
+          onChange={() => toggleExpenseSelection(expense.id)}
+        />
+      ),
+    },
+    {
+      id: "nome",
+      label: "Nome",
+      cellClassName: "whitespace-normal wrap-anywhere font-medium",
+      renderCell: (expense) => expense.nome,
+      ...columnControls(
+        "nome",
+        !!columnFilters.name.trim(),
+        () => changeColumnFilters({ name: "" }),
+        <Label className="flex-col items-start">
+          Nome contém
+          <Input
+            aria-label="Filtrar nome"
+            value={columnFilters.name}
+            onChange={(event) =>
+              changeColumnFilters({ name: event.target.value })
+            }
+          />
+        </Label>
+      ),
+    },
+    {
+      id: "status_pagamento",
+      label: "Status",
+      headerClassName: "w-28",
+      renderCell: (expense) => {
+        const status = paymentStatusStyles[expense.status_pagamento] ?? {
+          label: expense.status_pagamento,
+          className: "bg-muted text-muted-foreground",
+        };
+        return (
+          <span
+            className={`inline-flex rounded-md px-2.5 py-1 text-xs ${status.className}`}
+          >
+            {status.label}
+          </span>
+        );
+      },
+      ...columnControls(
+        "status_pagamento",
+        selectedPaymentStatus !== "all",
+        () => {
+          setSelectedPaymentStatus("all");
+          setCurrentPage(1);
+        },
+        <Label className="flex-col items-start">
+          Status do pagamento
+          <select
+            aria-label="Filtrar status"
+            className="h-9 w-full rounded-lg border border-input bg-background px-2 text-sm"
+            value={selectedPaymentStatus}
+            onChange={(event) => {
+              setSelectedPaymentStatus(event.target.value);
+              setCurrentPage(1);
+            }}
+          >
+            <option value="all">Todos os status</option>
+            {paymentStatuses.map((status) => (
+              <option key={status.value} value={status.value}>
+                {status.label}
+              </option>
+            ))}
+          </select>
+        </Label>
+      ),
+    },
+    {
+      id: "data_gasto",
+      label: "Data",
+      headerClassName: "w-28",
+      renderCell: (expense) => formatDate(expense.data_gasto),
+      ...columnControls(
+        "data_gasto",
+        !!(columnFilters.dateFrom || columnFilters.dateTo),
+        () => changeColumnFilters({ dateFrom: "", dateTo: "" }),
+        <>
+          <Label className="flex-col items-start">
+            Data inicial
+            <Input
+              type="date"
+              aria-label="Data inicial"
+              value={columnFilters.dateFrom}
+              onChange={(event) =>
+                changeColumnFilters({
+                  dateFrom: event.target.value,
+                })
+              }
+            />
+          </Label>
+          <Label className="flex-col items-start">
+            Data final
+            <Input
+              type="date"
+              aria-label="Data final"
+              value={columnFilters.dateTo}
+              onChange={(event) =>
+                changeColumnFilters({
+                  dateTo: event.target.value,
+                })
+              }
+            />
+          </Label>
+        </>
+      ),
+    },
+    {
+      id: "categoria_id",
+      label: "Categoria",
+      cellClassName: "whitespace-normal wrap-anywhere",
+      renderCell: (expense) => {
+        const category = categoryById.get(expense.categoria_id ?? "");
+        return (
+          <CategoryTag
+            name={category?.nome ?? "Sem categoria"}
+            color={category?.cor}
+          />
+        );
+      },
+      ...columnControls(
+        "categoria_id",
+        selectedCategoryId !== "all",
+        () => handleCategoryFilterChange("all"),
+        <Label className="flex-col items-start">
+          Categoria
+          <select
+            aria-label="Filtrar categoria"
+            className="h-9 w-full rounded-lg border border-input bg-background px-2 text-sm"
+            value={selectedCategoryId}
+            onChange={(event) => handleCategoryFilterChange(event.target.value)}
+          >
+            <option value="all">Todas as categorias</option>
+            <option value="uncategorized">Sem categoria</option>
+            {categories.map((category) => (
+              <option key={category.id} value={category.id}>
+                {category.nome}
+              </option>
+            ))}
+          </select>
+        </Label>
+      ),
+    },
+    {
+      id: "valor",
+      label: "Valor",
+      headerClassName: "w-32 text-right",
+      cellClassName: "text-right tabular-nums",
+      renderCell: (expense) => formatCurrency(expense.valor),
+      ...columnControls(
+        "valor",
+        !!(columnFilters.minValue || columnFilters.maxValue),
+        () => changeColumnFilters({ minValue: "", maxValue: "" }),
+        <>
+          <Label className="flex-col items-start">
+            Valor mínimo (R$)
+            <Input
+              type="number"
+              min="0"
+              step="0.01"
+              inputMode="decimal"
+              aria-label="Valor mínimo"
+              value={columnFilters.minValue}
+              onChange={(event) =>
+                changeColumnFilters({
+                  minValue: event.target.value,
+                })
+              }
+            />
+          </Label>
+          <Label className="flex-col items-start">
+            Valor máximo (R$)
+            <Input
+              type="number"
+              min="0"
+              step="0.01"
+              inputMode="decimal"
+              aria-label="Valor máximo"
+              value={columnFilters.maxValue}
+              onChange={(event) =>
+                changeColumnFilters({
+                  maxValue: event.target.value,
+                })
+              }
+            />
+          </Label>
+        </>
+      ),
+    },
+    {
+      id: "actions",
+      label: "Ações",
+      headerClassName: "w-40 text-center",
+      renderCell: (expense) => (
+        <div className="grid grid-cols-3 items-center gap-2">
+          <Button
+            className="btn-edit"
+            size="icon"
+            type="button"
+            onClick={() => openEditDialog(expense)}
+            disabled={isLoading || isActionLoading}
+            aria-label={`Editar ${expense.nome}`}
+          >
+            <Pencil />
+          </Button>
+          <Button
+            className="btn-edit"
+            size="icon"
+            type="button"
+            onClick={() => openDuplicateDialog(expense)}
+            disabled={isLoading || isActionLoading}
+            aria-label={`Duplicar ${expense.nome}`}
+          >
+            <Copy />
+          </Button>
+          <Button
+            variant="destructive"
+            size="icon"
+            className="btn-danger"
+            type="button"
+            onClick={() => setExpenseToDelete(expense)}
+            disabled={isLoading || isActionLoading}
+            aria-label={`Excluir ${expense.nome}`}
+          >
+            <Trash2 />
+          </Button>
+        </div>
+      ),
+    },
+  ];
 
   if (isLoading) {
     return <GlobalLoading />;
@@ -416,285 +642,14 @@ export default function Expenses() {
         </h2>
 
         {expenses.length > 0 && (
-          <div className="min-w-0 overflow-hidden rounded-xl border border-border bg-card text-card-foreground">
-            <Table
-              aria-labelledby="expenses-list-title"
-              className="min-w-[850px] table-fixed"
-            >
-              <TableHeader>
-                <TableRow>
-                  <TableHead scope="col" className="w-20">
-                    Seleção
-                  </TableHead>
-                  <TableHead scope="col" aria-sort={columnAriaSort("nome")}>
-                    {columnOptions(
-                      "nome",
-                      "Nome",
-                      !!columnFilters.name.trim(),
-                      () => changeColumnFilters({ name: "" }),
-                      <Label className="flex-col items-start">
-                        Nome contém
-                        <Input
-                          aria-label="Filtrar nome"
-                          value={columnFilters.name}
-                          onChange={(event) =>
-                            changeColumnFilters({ name: event.target.value })
-                          }
-                        />
-                      </Label>
-                    )}
-                  </TableHead>
-                  <TableHead
-                    scope="col"
-                    className="w-28"
-                    aria-sort={columnAriaSort("status_pagamento")}
-                  >
-                    {columnOptions(
-                      "status_pagamento",
-                      "Status",
-                      selectedPaymentStatus !== "all",
-                      () => {
-                        setSelectedPaymentStatus("all");
-                        setCurrentPage(1);
-                      },
-                      <Label className="flex-col items-start">
-                        Status do pagamento
-                        <select
-                          aria-label="Filtrar status"
-                          className="h-9 w-full rounded-lg border border-input bg-background px-2 text-sm"
-                          value={selectedPaymentStatus}
-                          onChange={(event) => {
-                            setSelectedPaymentStatus(event.target.value);
-                            setCurrentPage(1);
-                          }}
-                        >
-                          <option value="all">Todos os status</option>
-                          {paymentStatuses.map((status) => (
-                            <option key={status.value} value={status.value}>
-                              {status.label}
-                            </option>
-                          ))}
-                        </select>
-                      </Label>
-                    )}
-                  </TableHead>
-                  <TableHead
-                    scope="col"
-                    className="w-28"
-                    aria-sort={columnAriaSort("data_gasto")}
-                  >
-                    {columnOptions(
-                      "data_gasto",
-                      "Data",
-                      !!(columnFilters.dateFrom || columnFilters.dateTo),
-                      () => changeColumnFilters({ dateFrom: "", dateTo: "" }),
-                      <>
-                        <Label className="flex-col items-start">
-                          Data inicial
-                          <Input
-                            type="date"
-                            aria-label="Data inicial"
-                            value={columnFilters.dateFrom}
-                            onChange={(event) =>
-                              changeColumnFilters({
-                                dateFrom: event.target.value,
-                              })
-                            }
-                          />
-                        </Label>
-                        <Label className="flex-col items-start">
-                          Data final
-                          <Input
-                            type="date"
-                            aria-label="Data final"
-                            value={columnFilters.dateTo}
-                            onChange={(event) =>
-                              changeColumnFilters({
-                                dateTo: event.target.value,
-                              })
-                            }
-                          />
-                        </Label>
-                      </>
-                    )}
-                  </TableHead>
-                  <TableHead
-                    scope="col"
-                    aria-sort={columnAriaSort("categoria_id")}
-                  >
-                    {columnOptions(
-                      "categoria_id",
-                      "Categoria",
-                      selectedCategoryId !== "all",
-                      () => handleCategoryFilterChange("all"),
-                      <Label className="flex-col items-start">
-                        Categoria
-                        <select
-                          aria-label="Filtrar categoria"
-                          className="h-9 w-full rounded-lg border border-input bg-background px-2 text-sm"
-                          value={selectedCategoryId}
-                          onChange={(event) =>
-                            handleCategoryFilterChange(event.target.value)
-                          }
-                        >
-                          <option value="all">Todas as categorias</option>
-                          <option value="uncategorized">Sem categoria</option>
-                          {categories.map((category) => (
-                            <option key={category.id} value={category.id}>
-                              {category.nome}
-                            </option>
-                          ))}
-                        </select>
-                      </Label>
-                    )}
-                  </TableHead>
-                  <TableHead
-                    scope="col"
-                    className="w-32 text-right"
-                    aria-sort={columnAriaSort("valor")}
-                  >
-                    {columnOptions(
-                      "valor",
-                      "Valor",
-                      !!(columnFilters.minValue || columnFilters.maxValue),
-                      () => changeColumnFilters({ minValue: "", maxValue: "" }),
-                      <>
-                        <Label className="flex-col items-start">
-                          Valor mínimo (R$)
-                          <Input
-                            type="number"
-                            min="0"
-                            step="0.01"
-                            inputMode="decimal"
-                            aria-label="Valor mínimo"
-                            value={columnFilters.minValue}
-                            onChange={(event) =>
-                              changeColumnFilters({
-                                minValue: event.target.value,
-                              })
-                            }
-                          />
-                        </Label>
-                        <Label className="flex-col items-start">
-                          Valor máximo (R$)
-                          <Input
-                            type="number"
-                            min="0"
-                            step="0.01"
-                            inputMode="decimal"
-                            aria-label="Valor máximo"
-                            value={columnFilters.maxValue}
-                            onChange={(event) =>
-                              changeColumnFilters({
-                                maxValue: event.target.value,
-                              })
-                            }
-                          />
-                        </Label>
-                      </>
-                    )}
-                  </TableHead>
-                  <TableHead scope="col" className="w-40 text-center">
-                    Ações
-                  </TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {visibleExpenses.map((expense) => {
-                  const category = expense.categoria_id
-                    ? categoryById.get(expense.categoria_id)
-                    : undefined;
-                  const paymentStatus = paymentStatusStyles[
-                    expense.status_pagamento
-                  ] ?? {
-                    label: expense.status_pagamento,
-                    className: "bg-muted text-muted-foreground",
-                  };
-                  const isSelected = selectedExpenseIds.has(expense.id);
-
-                  return (
-                    <TableRow
-                      key={expense.id}
-                      data-state={isSelected ? "selected" : undefined}
-                    >
-                      <TableCell className="text-center">
-                        <ExpenseSelectionCheckbox
-                          checked={isSelected}
-                          disabled={isActionLoading}
-                          label={`Selecionar ${expense.nome} para exclusão`}
-                          onChange={() => toggleExpenseSelection(expense.id)}
-                        />
-                      </TableCell>
-                      <TableCell className="whitespace-normal wrap-anywhere font-medium">
-                        {expense.nome}
-                      </TableCell>
-                      <TableCell>
-                        <span
-                          className={`inline-flex rounded-md px-2.5 py-1 text-xs ${paymentStatus.className}`}
-                        >
-                          {paymentStatus.label}
-                        </span>
-                      </TableCell>
-                      <TableCell>{formatDate(expense.data_gasto)}</TableCell>
-                      <TableCell className="whitespace-normal wrap-anywhere">
-                        <span
-                          className="inline-block max-w-full rounded-md border border-border bg-muted px-2.5 py-1 text-xs"
-                          style={
-                            category?.cor
-                              ? {
-                                  backgroundColor: `color-mix(in srgb, ${category.cor} 15%, var(--card))`,
-                                  color: category.cor,
-                                }
-                              : undefined
-                          }
-                        >
-                          {category?.nome ?? "Sem categoria"}
-                        </span>
-                      </TableCell>
-                      <TableCell className="text-right tabular-nums">
-                        {formatCurrency(expense.valor)}
-                      </TableCell>
-                      <TableCell>
-                        <div className="grid grid-cols-3 items-center gap-2">
-                          <Button
-                            className="btn-edit"
-                            size="icon"
-                            type="button"
-                            onClick={() => openEditDialog(expense)}
-                            disabled={isLoading || isActionLoading}
-                            aria-label={`Editar ${expense.nome}`}
-                          >
-                            <Pencil />
-                          </Button>
-                          <Button
-                            className="btn-edit"
-                            size="icon"
-                            type="button"
-                            onClick={() => openDuplicateDialog(expense)}
-                            disabled={isLoading || isActionLoading}
-                            aria-label={`Duplicar ${expense.nome}`}
-                          >
-                            <Copy />
-                          </Button>
-                          <Button
-                            variant="destructive"
-                            size="icon"
-                            className="btn-danger"
-                            type="button"
-                            onClick={() => setExpenseToDelete(expense)}
-                            disabled={isLoading || isActionLoading}
-                            aria-label={`Excluir ${expense.nome}`}
-                          >
-                            <Trash2 />
-                          </Button>
-                        </div>
-                      </TableCell>
-                    </TableRow>
-                  );
-                })}
-              </TableBody>
-            </Table>
-          </div>
+          <DataTable
+            rows={visibleExpenses}
+            columns={columns}
+            getRowKey={(expense) => expense.id}
+            isRowSelected={(expense) => selectedExpenseIds.has(expense.id)}
+            labelledBy="expenses-list-title"
+            tableClassName="min-w-[850px] table-fixed"
+          />
         )}
       </div>
 

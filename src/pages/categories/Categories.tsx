@@ -4,7 +4,12 @@ import { useFinancialStore } from "@/stores/useFinancialStore";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import {
+  DataTable,
+  type DataTableColumn,
+} from "@/components/common/data-table/DataTable";
 import GlobalLoading from "@/components/common/GlobalLoading";
+import CategoryTag from "@/components/common/CategoryTag";
 import CategoryAlerts from "@/pages/categories/components/CategoryAlerts";
 import CategoryDialog from "@/pages/categories/components/CategoryDialog";
 import PageHeader from "@/components/common/PageHeader";
@@ -84,12 +89,53 @@ export default function Categories() {
     }
   };
 
+  const columns: DataTableColumn<Category>[] = [
+    {
+      id: "name",
+      label: "Nome",
+      cellClassName: "whitespace-normal wrap-anywhere",
+      renderCell: (category) => (
+        <CategoryTag name={category.nome} color={category.cor} />
+      ),
+    },
+    {
+      id: "actions",
+      label: "Ações",
+      headerClassName: "w-28 text-center",
+      renderCell: (category) => (
+        <div className="grid grid-cols-2 items-center gap-2">
+          <Button
+            className="btn-edit"
+            size="icon"
+            type="button"
+            onClick={() => handleEdit(category)}
+            disabled={isActionLoading}
+            aria-label={`Editar ${category.nome}`}
+          >
+            <Pencil />
+          </Button>
+          <Button
+            className="btn-danger"
+            size="icon"
+            type="button"
+            variant="destructive"
+            onClick={() => setCategoryToDelete(category)}
+            disabled={isActionLoading}
+            aria-label={`Excluir ${category.nome}`}
+          >
+            <Trash2 />
+          </Button>
+        </div>
+      ),
+    },
+  ];
+
   if (isLoading) {
     return <GlobalLoading />;
   }
 
   return (
-    <section className="w-full">
+    <section className="w-full min-w-0">
       <PageHeader
         title="Categoria das despesas"
         description="Gerencie as categorias de suas despesas."
@@ -107,66 +153,26 @@ export default function Categories() {
         }
       />
 
-      {isLoading && categories.length === 0 && (
-        <Card className="mt-4">
-          <CardContent className="text-center text-muted-foreground">
-            Carregando categorias...
-          </CardContent>
-        </Card>
-      )}
+      <div className="mt-4 flex min-w-0 flex-col gap-3">
+        <h2 id="categories-list-title" className="text-md font-semibold">
+          Listagem de categorias
+        </h2>
 
-      {!isLoading && categories.length === 0 && (
-        <Card className="mt-4">
-          <CardContent className="text-center text-muted-foreground">
-            Nenhuma despesa cadastrada.
-          </CardContent>
-        </Card>
-      )}
-
-      <div
-        className={`grid grid-cols-1 gap-4 w-full ${categories.length > 0 ? "mt-4" : "mt-0"}`}
-      >
-        {categories.map((category) => (
-          <Card key={category.id} className="card-full col-span-1">
-            <CardContent className="grid grid-cols-12 gap-2.5">
-              <div className="col-span-12 sm:col-span-10 flex flex-wrap items-center gap-3">
-                <span
-                  className="block h-8 w-2"
-                  style={{ backgroundColor: category.cor ?? "#999" }}
-                ></span>
-
-                <h2 className="text-lg font-medium">{category.nome}</h2>
-              </div>
-
-              <div className="col-span-12 sm:col-span-2">
-                <div className="grid grid-cols-2 gap-2">
-                  <div className="col-span-1">
-                    <Button
-                      className="btn-ok"
-                      type="button"
-                      onClick={() => handleEdit(category)}
-                      disabled={isActionLoading || isLoading}
-                    >
-                      <Pencil />
-                    </Button>
-                  </div>
-
-                  <div className="col-span-1">
-                    <Button
-                      className="btn-danger"
-                      type="button"
-                      variant="destructive"
-                      onClick={() => setCategoryToDelete(category)}
-                      disabled={isActionLoading || isLoading}
-                    >
-                      <Trash2 />
-                    </Button>
-                  </div>
-                </div>
-              </div>
+        {categories.length === 0 ? (
+          <Card>
+            <CardContent className="text-center text-muted-foreground">
+              Nenhuma categoria cadastrada.
             </CardContent>
           </Card>
-        ))}
+        ) : (
+          <DataTable
+            rows={categories}
+            columns={columns}
+            getRowKey={(category) => category.id}
+            labelledBy="categories-list-title"
+            tableClassName="table-fixed"
+          />
+        )}
       </div>
 
       <CategoryDialog
