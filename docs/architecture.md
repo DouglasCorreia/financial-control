@@ -17,6 +17,7 @@ src/
 │   │   └── pagination/       # Controles, utilitários e testes de paginação
 │   ├── layout/header/        # Cabeçalho, navegação e controle de tema
 │   └── ui/                   # Primitivos Base UI/shadcn
+├── hooks/                    # Hooks compartilhados entre páginas
 ├── layouts/                  # AppLayout e estrutura compartilhada das rotas
 ├── pages/
 │   ├── budget/Budget.tsx
@@ -92,13 +93,15 @@ As rotas privadas passam por `ProtectedRoute` e compartilham `AppLayout`. Caminh
 ## Estado e acesso a dados
 
 - `useAuthStore`: sessão, usuário, perfil, inicialização, login, cadastro e logout. Sincroniza o usuário ativo da store financeira nas mudanças de autenticação.
-- `useFinancialStore`: salário, categorias, despesas, período selecionado e operações de leitura e escrita. Mantém verificações do usuário ativo para evitar aplicar respostas de outra sessão.
+- `useFinancialStore` mantém salário, categorias, despesas e a preferência de período de gastos. Carrega e valida a opção em `localStorage` ao trocar de conta, com uma chave por usuário. Mantém verificações do usuário ativo para evitar aplicar respostas de outra sessão.
 - `useThemeStore`: tema claro/escuro, persistido no armazenamento local pela middleware `persist` do Zustand.
 - `services/supabase.ts`: cliente compartilhado configurado por `VITE_SUPABASE_URL` e `VITE_SUPABASE_ANON_KEY`. A ausência dessas variáveis gera erro na criação do cliente.
 - As stores concentram as operações financeiras e de autenticação; a página de perfil também chama o cliente Supabase diretamente. Preserve esses contratos em mudanças de organização.
 - Os tipos compartilhados ficam em `types/index.ts`; schemas de categorias e despesas ficam junto das respectivas páginas. Há schemas locais em outros formulários.
 
 O banco utiliza as entidades `profiles`, `salaries`, `categories` e `expenses`. O isolamento entre usuários depende das políticas de RLS no Supabase. A proteção de rotas no navegador não substitui a autorização no banco. Esta documentação não verifica as políticas do ambiente remoto.
+
+O cálculo do período de gastos usa datas civis locais e retorna um intervalo com início inclusivo e fim exclusivo. A tela de salário e o dashboard atualizam o dia de referência à meia-noite local. O resumo do dashboard compara os limites com `data_gasto` em `AAAA-MM-DD`. O cadastro de despesas usa a data local como valor inicial em novos lançamentos.
 
 ## Formulários e interface
 

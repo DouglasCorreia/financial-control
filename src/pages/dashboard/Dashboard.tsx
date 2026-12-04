@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   Bar,
   BarChart,
@@ -16,9 +16,12 @@ import {
 import { ReceiptText, WalletCards } from "lucide-react";
 import { Link } from "react-router-dom";
 
+import { useLocalDate } from "@/hooks/useLocalDate";
+import { formatSpendingPeriod, getSpendingPeriod } from "@/lib/spending-period";
 import { useAuthStore } from "@/stores/useAuthStore";
 import { useFinancialStore } from "@/stores/useFinancialStore";
 
+import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import GlobalLoading from "@/components/common/GlobalLoading";
 import PageHeader from "@/components/common/PageHeader";
@@ -46,6 +49,7 @@ const currencyFormatter = new Intl.NumberFormat("pt-BR", {
 const formatCurrency = (value: number) => currencyFormatter.format(value);
 
 const chartColors = ["#16a34a", "#eab308", "#ef4444"];
+const categoryPreviewLimit = 10;
 
 export default function Dashboard() {
   const user = useAuthStore((state) => state.user);
@@ -53,15 +57,18 @@ export default function Dashboard() {
   const salary = useFinancialStore((state) => state.salary);
   const categories = useFinancialStore((state) => state.categories);
   const expenses = useFinancialStore((state) => state.expenses);
+  const spendingPeriod = useFinancialStore((state) => state.spendingPeriod);
   const loadSalary = useFinancialStore((state) => state.loadSalary);
   const loadCategories = useFinancialStore((state) => state.loadCategories);
   const loadExpenses = useFinancialStore((state) => state.loadExpenses);
   const isLoading = useFinancialStore((state) => state.isLoading);
   const error = useFinancialStore((state) => state.error);
+  const [showAllCategories, setShowAllCategories] = useState(false);
 
-  const currentDate = new Date();
-  const currentMonth = currentDate.getMonth();
+  const currentDate = useLocalDate();
   const currentYear = currentDate.getFullYear();
+  const period = getSpendingPeriod(spendingPeriod, currentDate);
+  const { start, endExclusive } = period;
 
   useEffect(() => {
     if (!user) return;
@@ -75,25 +82,22 @@ export default function Dashboard() {
 
   const salaryValue = Number(salary?.valor ?? 0);
 
-  const currentMonthExpenses = useMemo(
+  const periodExpenses = useMemo(
     () =>
-      expenses.filter((expense) => {
-        const date = new Date(`${expense.data_gasto}T00:00:00`);
-
-        return (
-          date.getMonth() === currentMonth && date.getFullYear() === currentYear
-        );
-      }),
-    [expenses, currentMonth, currentYear]
+      expenses.filter(
+        (expense) =>
+          expense.data_gasto >= start && expense.data_gasto < endExclusive
+      ),
+    [expenses, start, endExclusive]
   );
 
   const totalSpent = useMemo(
     () =>
-      currentMonthExpenses.reduce(
+      periodExpenses.reduce(
         (total, expense) => total + Number(expense.valor),
         0
       ),
-    [currentMonthExpenses]
+    [periodExpenses]
   );
 
   const remaining = salaryValue - totalSpent;
@@ -107,7 +111,7 @@ export default function Dashboard() {
       { name: string; value: number; color: string }
     >();
 
-    currentMonthExpenses.forEach((expense) => {
+    periodExpenses.forEach((expense) => {
       const category = expense.categoria_id
         ? categoryById.get(expense.categoria_id)
         : undefined;
@@ -121,8 +125,14 @@ export default function Dashboard() {
       });
     });
 
-    return Array.from(totals.values()).sort((a, b) => b.value - a.value);
-  }, [categories, currentMonthExpenses]);
+    return Array.from(totals, ([id, total]) => ({ id, ...total })).sort(
+      (a, b) => b.value - a.value
+    );
+  }, [categories, periodExpenses]);
+
+  const visibleCategories = showAllCategories
+    ? categoryExpenses
+    : categoryExpenses.slice(0, categoryPreviewLimit);
 
   const pieData = useMemo(() => {
     const available = Math.max(remaining, 0);
@@ -160,7 +170,7 @@ export default function Dashboard() {
     <section className="w-full max-w-7xl space-y-6">
       <PageHeader
         title="Visão geral"
-        description="Acompanhe sua vida financeira neste mês."
+        description={`Período de gastos de ${formatSpendingPeriod(period)}`}
       />
 
       {error && <p className="text-sm text-destructive">{error}</p>}
@@ -188,7 +198,7 @@ export default function Dashboard() {
         <Card className="card">
           <CardHeader>
             <CardTitle className="flex items-center justify-between text-sm font-medium text-muted-foreground">
-              Total gasto no mês
+              Total gasto no período
               <Link
                 to="/expenses"
                 aria-label="Abrir página de despesas"
@@ -226,65 +236,59 @@ export default function Dashboard() {
       <div className="grid gap-6 lg:grid-cols-2">
         <Card className="card-full min-w-0 lg:col-span-2">
           <CardHeader>
-            <CardTitle>Gastos por categoria</CardTitle>
+            <CardTitle id="category-expenses-title">
+              Gastos por categoria
+            </CardTitle>
 
             <p className="text-sm text-muted-foreground">
-              Distribuição dos gastos deste mes por categoria.
+              Distribuição dos gastos do período por categoria.
             </p>
           </CardHeader>
 
-          <CardContent className="min-w-0 overflow-hidden">
+          <CardContent className="min-w-0 space-y-3">
             {categoryExpenses.length === 0 ? (
-              <p className="py-20 text-center text-muted-foreground">
-                Nenhum gasto categorizado neste mes.
+              <p className="py-6 text-center text-muted-foreground">
+                Nenhum gasto registrado neste período.
               </p>
             ) : (
-              <div className="grid min-w-0 gap-6 md:grid-cols-[minmax(0,1fr)_minmax(220px,0.8fr)] md:items-center">
-                <div className="h-96">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <PieChart>
-                      <Pie
-                        data={categoryExpenses}
-                        dataKey="value"
-                        nameKey="name"
-                        innerRadius={70}
-                        outerRadius={100}
-                        paddingAngle={3}
-                      >
-                        {categoryExpenses.map((category) => (
-                          <Cell key={category.name} fill={category.color} />
-                        ))}
-                      </Pie>
-                      <Tooltip
-                        formatter={(value) => formatCurrency(Number(value))}
+              <ul
+                id="category-expenses-list"
+                aria-labelledby="category-expenses-title"
+                className="divide-y divide-border"
+              >
+                {visibleCategories.map((category) => (
+                  <li
+                    key={category.id}
+                    className="flex items-start justify-between gap-4 py-2.5"
+                  >
+                    <span className="flex min-w-0 items-start gap-2 text-muted-foreground">
+                      <span
+                        aria-hidden="true"
+                        className="mt-1 size-3 shrink-0 rounded-full"
+                        style={{ backgroundColor: category.color }}
                       />
-                      <Legend />
-                    </PieChart>
-                  </ResponsiveContainer>
-                </div>
-
-                <div className="min-w-0 space-y-3">
-                  {categoryExpenses.map((category) => (
-                    <div
-                      key={category.name}
-                      className="flex min-w-0 w-full items-center justify-between gap-2 border-b pb-3 last:border-0"
-                    >
-                      <div className="flex min-w-0 flex-1 items-center gap-2">
-                        <span
-                          className="size-3 shrink-0 rounded-full"
-                          style={{ backgroundColor: category.color }}
-                        />
-                        <span className="truncate text-sm text-muted-foreground">
-                          {category.name}
-                        </span>
-                      </div>
-                      <strong className="shrink-0 whitespace-nowrap text-sm">
-                        {formatCurrency(category.value)}
-                      </strong>
-                    </div>
-                  ))}
-                </div>
-              </div>
+                      <span className="[overflow-wrap:anywhere]">
+                        {category.name}
+                      </span>
+                    </span>
+                    <strong className="shrink-0 whitespace-nowrap tabular-nums">
+                      {formatCurrency(category.value)}
+                    </strong>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {categoryExpenses.length > categoryPreviewLimit && (
+              <Button
+                type="button"
+                variant="default"
+                aria-controls="category-expenses-list"
+                aria-expanded={showAllCategories}
+                onClick={() => setShowAllCategories((showAll) => !showAll)}
+                className="mx-auto mt-3 block cursor-pointer"
+              >
+                {showAllCategories ? "Ver menos" : "Ver todos"}
+              </Button>
             )}
           </CardContent>
         </Card>
@@ -331,7 +335,7 @@ export default function Dashboard() {
 
         <Card className="card-full">
           <CardHeader>
-            <CardTitle>Gastos por mês</CardTitle>
+            <CardTitle>Gastos por mês civil</CardTitle>
           </CardHeader>
 
           <CardContent>

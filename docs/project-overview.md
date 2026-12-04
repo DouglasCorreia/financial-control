@@ -10,7 +10,7 @@ O público é formado por pessoas que desejam acompanhar suas próprias finança
 
 - Autenticação: cadastro, login, logout e rotas privadas.
 - Perfil: atualização do nome e alteração de senha.
-- Salário: cadastro e atualização do valor usado no acompanhamento financeiro.
+- Salário e período de gastos: edição do valor mensal e escolha do início do ciclo de acompanhamento.
 - Categorias: listagem em tabela, criação, edição e exclusão, com nome e cor configurável.
 - Despesas: criação, edição, exclusão individual e em lote, associação com categorias, filtros, ordenação, seleção e paginação.
 - Pagamentos: acompanhamento dos estados `A pagar`, `Pago` e `Atrasado`.
@@ -30,6 +30,7 @@ O público é formado por pessoas que desejam acompanhar suas próprias finança
 - O acesso a dados financeiros depende da autenticação e do isolamento por usuário no Supabase, com RLS.
 - Valores de salário e despesas são positivos, conforme os schemas dos formulários.
 - As cores das categorias são configuráveis pelo usuário e devem ser preservadas nas visualizações.
+- O resumo do dashboard usa o período de gastos escolhido na tela de salário. A preferência fica neste navegador, por conta, e o padrão é o mês civil. O gráfico anual agrupa despesas por mês civil. Consulte as [regras do período de gastos](prd/periodo-de-gastos.md).
 - A listagem de despesas exibe as categorias como tags. Para consultar a descrição de uma despesa na listagem, abra o formulário pelo ícone de edição.
 - Nos cabeçalhos da listagem de despesas, o ícone de setas abre as opções de ordenação e o funil abre o filtro da coluna.
 - Operações de exclusão usam confirmação; operações em andamento devem manter os bloqueios de interface existentes.

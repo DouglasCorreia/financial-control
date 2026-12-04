@@ -128,6 +128,8 @@ describe("Expenses table", () => {
         },
       ],
       salary: null,
+      spendingPeriod: "calendar-month",
+      saveSpendingPeriod: jest.fn(),
       selectedMonth: 11,
       selectedYear: 2026,
       isLoading: false,

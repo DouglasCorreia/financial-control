@@ -163,13 +163,15 @@ export default function Profile() {
               </p>
             )}
 
-            <Button
-              className="btn-ok-w-max"
-              type="submit"
-              disabled={isLoading || isActionLoading}
-            >
-              {isLoading || isActionLoading ? "Salvando..." : "Salvar"}
-            </Button>
+            <div className="flex justify-end">
+              <Button
+                className="btn-ok-w-max"
+                type="submit"
+                disabled={isLoading || isActionLoading}
+              >
+                {isLoading || isActionLoading ? "Salvando..." : "Salvar"}
+              </Button>
+            </div>
           </form>
         </CardContent>
       </Card>
@@ -226,13 +228,15 @@ export default function Profile() {
               </p>
             )}
 
-            <Button
-              className="btn-ok-w-max"
-              type="submit"
-              disabled={isLoading || isActionLoading}
-            >
-              {isActionLoading ? "Atualizando..." : "Salvar"}
-            </Button>
+            <div className="flex justify-end">
+              <Button
+                className="btn-ok-w-max"
+                type="submit"
+                disabled={isLoading || isActionLoading}
+              >
+                {isActionLoading ? "Atualizando..." : "Salvar"}
+              </Button>
+            </div>
           </form>
         </CardContent>
       </Card>

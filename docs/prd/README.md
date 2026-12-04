@@ -1,6 +1,8 @@
 # Requisitos de produto
 
-Esta pasta reúne os PRDs (Product Requirements Documents) do Save Money. Ainda não há PRDs de funcionalidades nesta pasta.
+Esta pasta reúne os requisitos de produto do Save Money.
+
+- [Período de gastos](periodo-de-gastos.md) — implementado.
 
 ## Convenção
 

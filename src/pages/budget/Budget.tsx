@@ -1,9 +1,16 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { NumericFormat } from "react-number-format";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 
+import { useLocalDate } from "@/hooks/useLocalDate";
+import {
+  formatSpendingPeriod,
+  getSpendingPeriod,
+  spendingPeriodSchema,
+  type SpendingPeriodOption,
+} from "@/lib/spending-period";
 import { useAuthStore } from "@/stores/useAuthStore";
 import { useFinancialStore } from "@/stores/useFinancialStore";
 
@@ -15,6 +22,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { InfoNote } from "@/components/ui/info-note";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
@@ -23,6 +31,116 @@ const salarySchema = z.object({
 });
 
 type SalaryFormData = z.infer<typeof salarySchema>;
+
+const spendingPeriodLabels: Record<SpendingPeriodOption, string> = {
+  "calendar-month": "Mês civil",
+  "fifth-business-day": "5º dia útil",
+  "last-business-day": "Último dia útil",
+};
+
+function SpendingPeriodSettings({ userId }: { userId: string }) {
+  const savedOption = useFinancialStore((state) => state.spendingPeriod);
+  const saveSpendingPeriod = useFinancialStore(
+    (state) => state.saveSpendingPeriod
+  );
+  const [draft, setDraft] = useState<SpendingPeriodOption | null>(null);
+  const [saveStatus, setSaveStatus] = useState<"idle" | "saved" | "error">(
+    "idle"
+  );
+  const selectedOption = draft ?? savedOption;
+  const hasChange = selectedOption !== savedOption;
+  const today = useLocalDate();
+  const period = getSpendingPeriod(selectedOption, today);
+
+  const changePeriod = (value: string) => {
+    const result = spendingPeriodSchema.safeParse(value);
+    if (!result.success) return;
+
+    setDraft(result.data === savedOption ? null : result.data);
+    setSaveStatus("idle");
+  };
+
+  const submitPeriod = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!hasChange) return;
+
+    if (!saveSpendingPeriod(userId, selectedOption)) {
+      setSaveStatus("error");
+      return;
+    }
+
+    setDraft(null);
+    setSaveStatus("saved");
+  };
+
+  return (
+    <Card
+      className="card-full"
+      role="region"
+      aria-labelledby="spending-period-title"
+    >
+      <CardHeader>
+        <CardTitle id="spending-period-title">Período de gastos</CardTitle>
+        <CardDescription>
+          Escolha quando começa o período usado na visão geral. A opção é salva
+          neste navegador.
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        <form className="space-y-3" onSubmit={submitPeriod}>
+          <div className="space-y-2">
+            <Label htmlFor="spending-period">Início do período</Label>
+            <select
+              id="spending-period"
+              className="h-9 w-full rounded-2xl border border-input bg-background px-3 text-sm focus-visible:outline-2 focus-visible:outline-ring"
+              value={selectedOption}
+              onChange={(event) => changePeriod(event.target.value)}
+              aria-describedby="spending-period-help"
+            >
+              {spendingPeriodSchema.options.map((value) => (
+                <option key={value} value={value}>
+                  {spendingPeriodLabels[value]}
+                </option>
+              ))}
+            </select>
+            <p
+              id="spending-period-help"
+              className="text-sm text-muted-foreground"
+            >
+              A contagem de dias úteis inclui feriados de segunda a sexta.
+            </p>
+          </div>
+          <InfoNote aria-live="polite" aria-atomic="true">
+            {hasChange ? "Prévia do período" : "Período atual"}{" "}
+            <strong className="font-semibold">
+              {formatSpendingPeriod(period)}
+            </strong>
+          </InfoNote>
+          <div className="flex justify-end">
+            <Button
+              className="btn-ok-w-max"
+              type="submit"
+              disabled={!hasChange}
+            >
+              Salvar
+            </Button>
+          </div>
+          {saveStatus === "error" && (
+            <p role="alert" className="text-sm text-destructive">
+              Não foi possível salvar o período neste navegador. Tente
+              novamente.
+            </p>
+          )}
+          {saveStatus === "saved" && (
+            <p role="status" className="text-sm text-muted-foreground">
+              Período salvo.
+            </p>
+          )}
+        </form>
+      </CardContent>
+    </Card>
+  );
+}
 
 export default function Budget() {
   const user = useAuthStore((state) => state.user);
@@ -80,10 +198,10 @@ export default function Budget() {
 
   return (
     <>
-      <div className="w-full max-w-2xl">
+      <div className="w-full max-w-2xl space-y-6">
         <Card className="card-full">
           <CardHeader>
-            <CardTitle>Meu salário mensal</CardTitle>
+            <CardTitle>Salário</CardTitle>
 
             <CardDescription>Atualize ou adicione seu salário.</CardDescription>
           </CardHeader>
@@ -134,16 +252,19 @@ export default function Budget() {
                 </p>
               )}
 
-              <Button
-                className="btn-ok-w-max"
-                type="submit"
-                disabled={isLoading || isActionLoading}
-              >
-                {isActionLoading ? "Salvando..." : "Salvar"}
-              </Button>
+              <div className="flex justify-end">
+                <Button
+                  className="btn-ok-w-max"
+                  type="submit"
+                  disabled={isLoading || isActionLoading}
+                >
+                  {isActionLoading ? "Salvando..." : "Salvar"}
+                </Button>
+              </div>
             </form>
           </CardContent>
         </Card>
+        {user && <SpendingPeriodSettings key={user.id} userId={user.id} />}
       </div>
     </>
   );

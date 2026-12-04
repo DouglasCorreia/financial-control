@@ -3,6 +3,7 @@ import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { NumericFormat } from "react-number-format";
 
+import { toLocalDateKey } from "@/lib/spending-period";
 import type { Category, Expense } from "@/types";
 
 import {
@@ -33,13 +34,11 @@ type ExpenseDialogProps = {
   onSubmit: (data: ExpenseFormData) => Promise<boolean>;
 };
 
-const getToday = () => new Date().toISOString().slice(0, 10);
-
 const getDefaultValues = (expense?: Expense | null): ExpenseFormData => ({
   nome: expense?.nome ?? "",
   descricao: expense?.descricao ?? "",
   valor: expense?.valor ?? 0,
-  data_gasto: expense?.data_gasto ?? getToday(),
+  data_gasto: expense?.data_gasto ?? toLocalDateKey(new Date()),
   categoria_id: expense?.categoria_id ?? "",
   status_pagamento:
     (expense?.status_pagamento as ExpenseFormData["status_pagamento"]) ??

@@ -1,340 +1,375 @@
 import { create } from "zustand";
+import {
+  defaultSpendingPeriod,
+  spendingPeriodSchema,
+} from "@/lib/spending-period";
 import { supabase } from "@/services/supabase";
-import type { ExpenseInput, FinancialStore } from '@/types'
+import type { ExpenseInput, FinancialStore } from "@/types";
 
-let activeUserId: string | null = null
+let activeUserId: string | null = null;
+
+const spendingPeriodKey = (userId: string) =>
+  `financial-control-spending-period:${userId}`;
+
+function loadSpendingPeriod(userId: string | null) {
+  if (!userId) return defaultSpendingPeriod;
+
+  try {
+    const result = spendingPeriodSchema.safeParse(
+      localStorage.getItem(spendingPeriodKey(userId))
+    );
+    return result.success ? result.data : defaultSpendingPeriod;
+  } catch {
+    return defaultSpendingPeriod;
+  }
+}
 
 export const useFinancialStore = create<FinancialStore>((set) => ({
-    setActiveUserId: (userId) => {
-        if (activeUserId === userId) return
+  setActiveUserId: (userId) => {
+    if (activeUserId === userId) return;
 
-        activeUserId = userId
-        set({ salary: null, categories: [], expenses: [], isLoading: false, error: null })
-    },
-    salary: null,
-    categories: [],
-    expenses: [],
+    activeUserId = userId;
+    set({
+      spendingPeriod: loadSpendingPeriod(userId),
+      salary: null,
+      categories: [],
+      expenses: [],
+      isLoading: false,
+      error: null,
+    });
+  },
+  spendingPeriod: defaultSpendingPeriod,
 
-    selectedMonth: new Date().getMonth() + 1,
-    selectedYear: new Date().getFullYear(),
+  saveSpendingPeriod: (userId, option) => {
+    if (activeUserId !== userId) return false;
 
-    isLoading: false,
-    error: null,
+    try {
+      localStorage.setItem(spendingPeriodKey(userId), option);
+    } catch {
+      return false;
+    }
 
-    setPeriod: (month, year) => {
-        set({
-            selectedMonth: month,
-            selectedYear: year,
-        })
-    },
+    set({ spendingPeriod: option });
+    return true;
+  },
 
-    loadExpenses: async (userId) => {
-        if (activeUserId !== userId) return
+  salary: null,
+  categories: [],
+  expenses: [],
 
-        set({
-            isLoading: true,
-            error: null
-        });
+  selectedMonth: new Date().getMonth() + 1,
+  selectedYear: new Date().getFullYear(),
 
-        try {
-            const { data, error } = await supabase
-            .from('expenses')
-            .select('*')
-            .eq('user_id', userId)
-            .order('data_gasto', { ascending: false });
+  isLoading: false,
+  error: null,
 
-            if (activeUserId !== userId) return
+  setPeriod: (month, year) => {
+    set({
+      selectedMonth: month,
+      selectedYear: year,
+    });
+  },
 
-            if (error) {
-                throw error
-            }
+  loadExpenses: async (userId) => {
+    if (activeUserId !== userId) return;
 
-            set({
-                expenses: data ?? [],
-                isLoading: false,
-            })
-        } catch (error) {
-            if (activeUserId !== userId) return
+    set({
+      isLoading: true,
+      error: null,
+    });
 
-            set({
-                error: error instanceof Error ? error.message : 'Erro ao carregar despesas.',
-                isLoading: false,
-            })
+    try {
+      const { data, error } = await supabase
+        .from("expenses")
+        .select("*")
+        .eq("user_id", userId)
+        .order("data_gasto", { ascending: false });
+
+      if (activeUserId !== userId) return;
+
+      if (error) {
+        throw error;
+      }
+
+      set({
+        expenses: data ?? [],
+        isLoading: false,
+      });
+    } catch (error) {
+      if (activeUserId !== userId) return;
+
+      set({
+        error:
+          error instanceof Error ? error.message : "Erro ao carregar despesas.",
+        isLoading: false,
+      });
+    }
+  },
+
+  loadSalary: async (userId) => {
+    if (activeUserId !== userId) return;
+
+    set({
+      isLoading: true,
+      error: null,
+    });
+
+    const { data, error } = await supabase
+      .from("salaries")
+      .select("id, user_id, valor, created_at")
+      .eq("user_id", userId)
+      .maybeSingle();
+
+    if (activeUserId !== userId) return;
+
+    if (error) {
+      set({
+        isLoading: false,
+        error: error.message,
+      });
+
+      return;
+    }
+
+    set({
+      salary: data,
+      isLoading: false,
+    });
+  },
+
+  saveSalary: async (userId, valor) => {
+    if (activeUserId !== userId) return;
+
+    set({
+      isLoading: true,
+      error: null,
+    });
+
+    const { data, error } = await supabase
+      .from("salaries")
+      .upsert(
+        {
+          user_id: userId,
+          valor,
+        },
+        {
+          onConflict: "user_id",
         }
-    },
+      )
+      .select("id, user_id, valor, created_at")
+      .single();
 
-    loadSalary: async (userId) => {
-        if (activeUserId !== userId) return
+    if (activeUserId !== userId) return;
 
-        set({
-            isLoading: true,
-            error: null,
-        })
+    if (error) {
+      set({
+        isLoading: false,
+        error: error.message,
+      });
 
-        const { data, error } = await supabase
-            .from('salaries')
-            .select('id, user_id, valor, created_at')
-            .eq('user_id', userId)
-            .maybeSingle()
+      return;
+    }
 
-        if (activeUserId !== userId) return
+    set({
+      salary: data,
+      isLoading: false,
+    });
+  },
 
-        if (error) {
-            set({
-                isLoading: false,
-                error: error.message,
-            })
+  loadCategories: async (userId) => {
+    if (activeUserId !== userId) return;
 
-            return
-        }
+    set({ isLoading: true, error: null });
 
-        set({
-            salary: data,
-            isLoading: false,
-        })
-    },
+    const { data, error } = await supabase
+      .from("categories")
+      .select("id, user_id, nome, cor, created_at")
+      .eq("user_id", userId)
+      .order("nome");
 
-    saveSalary: async (userId, valor) => {
-        if (activeUserId !== userId) return
+    if (activeUserId !== userId) return;
 
-        set({
-            isLoading: true,
-            error: null,
-        })
+    if (error) {
+      set({ isLoading: false, error: error.message });
 
-        const { data, error } = await supabase
-            .from('salaries')
-            .upsert(
-            {
-                user_id: userId,
-                valor,
-            },
-            {
-                onConflict: 'user_id',
-            },
-            )
-            .select('id, user_id, valor, created_at')
-            .single()
+      return;
+    }
 
-        if (activeUserId !== userId) return
+    set({
+      categories: data ?? [],
+      isLoading: false,
+    });
+  },
 
-        if (error) {
-            set({
-            isLoading: false,
-            error: error.message,
-            })
+  createCategory: async (userId, nome, cor) => {
+    if (activeUserId !== userId) return false;
 
-            return
-        }
+    const { data, error } = await supabase
+      .from("categories")
+      .insert({
+        user_id: userId,
+        nome,
+        cor,
+      })
+      .select()
+      .single();
 
-        set({
-            salary: data,
-            isLoading: false,
-        })
-    },
+    if (activeUserId !== userId) return false;
 
-    loadCategories: async (userId) => {
-        if (activeUserId !== userId) return
+    if (error) {
+      set({ error: error.message });
+      return false;
+    }
 
-        set({ isLoading: true, error: null })
+    set((state) => ({
+      categories: [...state.categories, data],
+    }));
 
-        const { data, error } = await supabase
-            .from('categories')
-            .select('id, user_id, nome, cor, created_at')
-            .eq('user_id', userId)
-            .order('nome')
+    return true;
+  },
 
-        if (activeUserId !== userId) return
+  updateCategory: async (id, nome, cor) => {
+    const requestUserId = activeUserId;
+    if (!requestUserId) return false;
 
-        if (error) {
-            set({ isLoading: false, error: error.message })
-            
-            return
-        }
+    const { data, error } = await supabase
+      .from("categories")
+      .update({ nome, cor })
+      .eq("id", id)
+      .select()
+      .single();
 
-        set({
-            categories: data ?? [],
-            isLoading: false,
-        })
-    },
+    if (activeUserId !== requestUserId) return false;
 
-    createCategory: async (userId, nome, cor) => {
-        if (activeUserId !== userId) return false
+    if (error) {
+      set({ error: error.message });
+      return false;
+    }
 
-        const { data, error } = await supabase
-            .from('categories')
-            .insert({
-                user_id: userId,
-                nome,
-                cor,
-            })
-            .select()
-            .single()
+    set((state) => ({
+      categories: state.categories.map((category) =>
+        category.id === id ? data : category
+      ),
+    }));
 
-        if (activeUserId !== userId) return false
+    return true;
+  },
 
-        if (error) {
-            set({ error: error.message })
-            return false
-        }
+  deleteCategory: async (id) => {
+    const requestUserId = activeUserId;
+    if (!requestUserId) return false;
 
-        set((state) => ({
-            categories: [...state.categories, data],
-        }))
+    const { error } = await supabase.from("categories").delete().eq("id", id);
 
-        return true
-     },
+    if (activeUserId !== requestUserId) return false;
 
-    updateCategory: async (id, nome, cor) => {
-        const requestUserId = activeUserId
-        if (!requestUserId) return false
+    if (error) {
+      set({ error: error.message });
 
-        const { data, error } = await supabase
-            .from('categories')
-            .update({ nome, cor })
-            .eq('id', id)
-            .select()
-            .single()
+      return false;
+    }
 
-        if (activeUserId !== requestUserId) return false
+    set((state) => ({
+      categories: state.categories.filter((category) => category.id !== id),
+    }));
 
-        if (error) {
-            set({ error: error.message })
-            return false
-        }
+    return true;
+  },
 
-        set((state) => ({
-            categories: state.categories.map((category) =>
-            category.id === id ? data : category,
-            ),
-        }))
+  createExpense: async (userId, expense: ExpenseInput) => {
+    if (activeUserId !== userId) return false;
 
-        return true
-    },
+    const { data, error } = await supabase
+      .from("expenses")
+      .insert({
+        user_id: userId,
+        ...expense,
+      })
+      .select()
+      .single();
 
-    deleteCategory: async (id) => {
-        const requestUserId = activeUserId
-        if (!requestUserId) return false
+    if (activeUserId !== userId) return false;
 
-        const { error } = await supabase
-            .from('categories')
-            .delete()
-            .eq('id', id)
+    if (error) {
+      set({ error: error.message });
+      return false;
+    }
 
-        if (activeUserId !== requestUserId) return false
+    set((state) => ({
+      expenses: [data, ...state.expenses],
+      error: null,
+    }));
 
-        if (error) {
-            set({ error: error.message })
-            
-            return false
-        }
+    return true;
+  },
 
-        set((state) => ({
-            categories: state.categories.filter((category) => category.id !== id)
-        }))
+  updateExpense: async (id, expense: ExpenseInput) => {
+    const requestUserId = activeUserId;
+    if (!requestUserId) return false;
 
-        return true
-    },
+    const { data, error } = await supabase
+      .from("expenses")
+      .update(expense)
+      .eq("id", id)
+      .select()
+      .single();
 
-    createExpense: async (userId, expense: ExpenseInput) => {
-        if (activeUserId !== userId) return false
+    if (activeUserId !== requestUserId) return false;
 
-        const { data, error } = await supabase
-            .from('expenses')
-            .insert({
-                user_id: userId,
-                ...expense,
-            })
-            .select()
-            .single()
+    if (error) {
+      set({ error: error.message });
+      return false;
+    }
 
-        if (activeUserId !== userId) return false
+    set((state) => ({
+      expenses: state.expenses.map((item) => (item.id === id ? data : item)),
+      error: null,
+    }));
 
-        if (error) {
-            set({ error: error.message })
-            return false
-        }
+    return true;
+  },
 
-        set((state) => ({
-            expenses: [data, ...state.expenses],
-            error: null,
-        }))
+  deleteExpense: async (id) => {
+    const requestUserId = activeUserId;
+    if (!requestUserId) return false;
 
-        return true
-    },
+    const { error } = await supabase.from("expenses").delete().eq("id", id);
 
-    updateExpense: async (id, expense: ExpenseInput) => {
-        const requestUserId = activeUserId
-        if (!requestUserId) return false
+    if (activeUserId !== requestUserId) return false;
 
-        const { data, error } = await supabase
-            .from('expenses')
-            .update(expense)
-            .eq('id', id)
-            .select()
-            .single()
+    if (error) {
+      set({ error: error.message });
+      return false;
+    }
 
-        if (activeUserId !== requestUserId) return false
+    set((state) => ({
+      expenses: state.expenses.filter((item) => item.id !== id),
+      error: null,
+    }));
 
-        if (error) {
-            set({ error: error.message })
-            return false
-        }
+    return true;
+  },
 
-        set((state) => ({
-            expenses: state.expenses.map((item) =>
-                item.id === id ? data : item,
-            ),
-            error: null,
-        }))
+  deleteAllExpenses: async (userId) => {
+    if (activeUserId !== userId) return false;
 
-        return true
-    },
+    const { error } = await supabase
+      .from("expenses")
+      .delete()
+      .eq("user_id", userId);
 
-    deleteExpense: async (id) => {
-        const requestUserId = activeUserId
-        if (!requestUserId) return false
+    if (activeUserId !== userId) return false;
 
-        const { error } = await supabase
-            .from('expenses')
-            .delete()
-            .eq('id', id)
+    if (error) {
+      set({ error: error.message });
+      return false;
+    }
 
-        if (activeUserId !== requestUserId) return false
+    set({
+      expenses: [],
+      error: null,
+    });
 
-        if (error) {
-            set({ error: error.message })
-            return false
-        }
-
-        set((state) => ({
-            expenses: state.expenses.filter((item) => item.id !== id),
-            error: null,
-        }))
-
-        return true
-    },
-
-    deleteAllExpenses: async (userId) => {
-        if (activeUserId !== userId) return false
-
-        const { error } = await supabase
-            .from('expenses')
-            .delete()
-            .eq('user_id', userId)
-
-        if (activeUserId !== userId) return false
-
-        if (error) {
-            set({ error: error.message })
-            return false
-        }
-
-        set({
-            expenses: [],
-            error: null,
-        })
-
-        return true
-    },
+    return true;
+  },
 }));

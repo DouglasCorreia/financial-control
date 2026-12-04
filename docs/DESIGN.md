@@ -131,7 +131,9 @@ Os controles usam cantos moderadamente arredondados: botões em torno de 8px, ra
 ## Components
 
 - **Button:** use o componente compartilhado e suas variantes `default`, `outline`, `secondary`, `ghost`, `destructive` e `link`. Os estilos devem manter estados de foco e desabilitado.
+- Alinhe os botões de salvar à direita dos formulários de perfil, senha, salário e período de gastos.
 - **Card:** use `Card`, `CardHeader`, `CardContent` e `CardFooter`; cartões padrão têm espaçamento interno de 16px, fundo semântico e anel sutil.
+- Use `InfoNote` para informações que merecem destaque. O componente combina ícone, borda e fundo suave da paleta Lochmara, com texto do tema em modo claro e escuro. [Componente `InfoNote`](../src/components/ui/info-note.tsx)
 - **Input:** use o campo compartilhado com borda semântica, foco visível e rótulo/mensagem de validação associados.
 - **Payment status:** exiba os nomes localizados “A pagar”, “Pago” e “Atrasado”, além da associação amarelo, verde e vermelho.
 - **Financial data:** formate valores em BRL e datas em pt-BR. Categorias preservam sua cor configurada pelo usuário, com fallback apenas quando não há cor definida.
