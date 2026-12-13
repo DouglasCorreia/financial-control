@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useAuthStore } from "@/stores/useAuthStore";
+import { useToast } from "@/hooks/useToast";
 import { useFinancialStore } from "@/stores/useFinancialStore";
 
 import { Button } from "@/components/ui/button";
@@ -21,14 +22,16 @@ import type { Category } from "@/types";
 import type { CategoryFormData } from "@/pages/categories/category.schema";
 
 export default function Categories() {
-  const user = useAuthStore((state) => state.user);
+  const { notify } = useToast();
+  const userId = useAuthStore((state) => state.user?.id);
 
   const categories = useFinancialStore((state) => state.categories);
   const loadCategories = useFinancialStore((state) => state.loadCategories);
   const createCategory = useFinancialStore((state) => state.createCategory);
   const updateCategory = useFinancialStore((state) => state.updateCategory);
   const deleteCategory = useFinancialStore((state) => state.deleteCategory);
-  const isLoading = useFinancialStore((state) => state.isLoading);
+  const loadStatus = useFinancialStore((state) => state.loadStatus.categories);
+  const isLoading = loadStatus === "loading";
 
   const [categoryDialogOpen, setCategoryDialogOpen] = useState(false);
   const [editingCategory, setEditingCategory] = useState<Category | null>(null);
@@ -38,10 +41,10 @@ export default function Categories() {
   const [isActionLoading, setIsActionLoading] = useState(false);
 
   useEffect(() => {
-    if (user) {
-      loadCategories(user.id);
+    if (userId) {
+      void loadCategories(userId);
     }
-  }, [user, loadCategories]);
+  }, [userId, loadCategories]);
 
   const handleCreate = () => {
     if (isActionLoading) return;
@@ -58,14 +61,26 @@ export default function Categories() {
   };
 
   const onSubmit = async (data: CategoryFormData) => {
-    if (!user || isActionLoading) return false;
+    if (!userId || isActionLoading) return false;
 
     setIsActionLoading(true);
 
     try {
-      const success = editingCategory
-        ? await updateCategory(editingCategory.id, data.nome, data.cor)
-        : await createCategory(user.id, data.nome, data.cor);
+      const save = editingCategory
+        ? updateCategory(editingCategory.id, data.nome, data.cor)
+        : createCategory(userId, data.nome, data.cor);
+      const success = await save.catch(() => false);
+      if (success) {
+        notify(
+          "success",
+          editingCategory ? "Categoria atualizada." : "Categoria criada."
+        );
+      } else {
+        notify(
+          "error",
+          "Não foi possível salvar a categoria. Tente novamente."
+        );
+      }
 
       return success;
     } finally {
@@ -79,10 +94,18 @@ export default function Categories() {
     setIsActionLoading(true);
 
     try {
-      const success = await deleteCategory(categoryToDelete.id);
+      const success = await deleteCategory(categoryToDelete.id).catch(
+        () => false
+      );
 
       if (success) {
         setCategoryToDelete(null);
+        notify("success", "Categoria excluída.");
+      } else {
+        notify(
+          "error",
+          "Não foi possível excluir a categoria. Tente novamente."
+        );
       }
     } finally {
       setIsActionLoading(false);
@@ -158,7 +181,12 @@ export default function Categories() {
           Listagem de categorias
         </h2>
 
-        {categories.length === 0 ? (
+        {loadStatus === "error" ? (
+          <p className="text-sm text-destructive">
+            A lista de categorias está indisponível. Recarregue a página para
+            tentar novamente.
+          </p>
+        ) : categories.length === 0 ? (
           <Card>
             <CardContent className="text-center text-muted-foreground">
               Nenhuma categoria cadastrada.
@@ -191,7 +219,7 @@ export default function Categories() {
         categoryToDelete={categoryToDelete}
         isActionLoading={isActionLoading}
         onOpenChange={(open) => {
-          if (!open) setCategoryToDelete(null);
+          if (!open && !isActionLoading) setCategoryToDelete(null);
         }}
         onConfirmDelete={confirmDelete}
       />

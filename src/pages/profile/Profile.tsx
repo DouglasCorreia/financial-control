@@ -4,6 +4,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 
 import { supabase } from "@/services/supabase";
+import { useToast } from "@/hooks/useToast";
 import { useAuthStore } from "@/stores/useAuthStore";
 
 import { Button } from "@/components/ui/button";
@@ -44,13 +45,12 @@ type NameFormData = z.infer<typeof nameSchema>;
 type PasswordFormData = z.infer<typeof passwordSchema>;
 
 export default function Profile() {
+  const { notify, isActive } = useToast();
   const user = useAuthStore((state) => state.user);
   const profile = useAuthStore((state) => state.profile);
   const setProfile = useAuthStore((state) => state.setProfile);
   const isLoading = useAuthStore((state) => state.isLoading);
 
-  const [nameMessage, setNameMessage] = useState("");
-  const [passwordMessage, setPasswordMessage] = useState("");
   const [isActionLoading, setIsActionLoading] = useState(false);
 
   const nameForm = useForm<NameFormData>({
@@ -83,25 +83,20 @@ export default function Profile() {
         .select("id, nome, created_at")
         .single();
 
-      if (error) {
-        setNameMessage(error.message);
-
-        return;
-      }
+      if (!isActive() || useAuthStore.getState().user?.id !== user.id) return;
+      if (error) throw error;
 
       setProfile(updatedProfile);
-      setNameMessage("Nome atualizado com sucesso");
-
-      setTimeout(() => {
-        setNameMessage("");
-      }, 3000);
+      notify("success", "Nome atualizado.");
+    } catch {
+      notify("error", "Não foi possível atualizar o nome. Tente novamente.");
     } finally {
       setIsActionLoading(false);
     }
   };
 
   const updatePassword = async (data: PasswordFormData) => {
-    if (isActionLoading) return;
+    if (!user || isActionLoading) return;
 
     setIsActionLoading(true);
 
@@ -110,18 +105,13 @@ export default function Profile() {
         password: data.password,
       });
 
-      if (error) {
-        setPasswordMessage(error.message);
-
-        return;
-      }
+      if (!isActive() || useAuthStore.getState().user?.id !== user.id) return;
+      if (error) throw error;
 
       passwordForm.reset();
-      setPasswordMessage("Senha atualizada com sucesso");
-
-      setTimeout(() => {
-        setPasswordMessage("");
-      }, 3000);
+      notify("success", "Senha atualizada.");
+    } catch {
+      notify("error", "Não foi possível atualizar a senha. Tente novamente.");
     } finally {
       setIsActionLoading(false);
     }
@@ -156,12 +146,6 @@ export default function Profile() {
                 </p>
               )}
             </div>
-
-            {nameMessage && (
-              <p className="text-sm text-center text-chateau-green-500 space-y-2 bg-chateau-green-100 p-2 rounded-2xl">
-                {nameMessage}
-              </p>
-            )}
 
             <div className="flex justify-end">
               <Button
@@ -221,12 +205,6 @@ export default function Profile() {
                 </p>
               )}
             </div>
-
-            {passwordMessage && (
-              <p className="text-sm text-center text-chateau-green-500 space-y-2 bg-chateau-green-100 p-2 rounded-2xl">
-                {passwordMessage}
-              </p>
-            )}
 
             <div className="flex justify-end">
               <Button

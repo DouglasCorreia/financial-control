@@ -1,5 +1,6 @@
 import { act, type ComponentProps } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { ToastProvider } from "@/components/ui/toast";
 import type { Expense, FinancialStore } from "@/types";
 import { useFinancialStore } from "@/stores/useFinancialStore";
 import Expenses from "./Expenses";
@@ -134,7 +135,9 @@ describe("Expenses table", () => {
       selectedYear: 2026,
       isLoading: false,
       error: null,
+      loadStatus: { salary: "idle", categories: "ready", expenses: "ready" },
       setActiveUserId: jest.fn(),
+      accountVersion: 1,
       setPeriod: jest.fn(),
       loadExpenses: jest.fn(),
       loadCategories: jest.fn(),
@@ -161,7 +164,14 @@ describe("Expenses table", () => {
     jest.clearAllMocks();
   });
 
-  const render = () => act(() => root.render(<Expenses />));
+  const render = () =>
+    act(() =>
+      root.render(
+        <ToastProvider>
+          <Expenses />
+        </ToastProvider>
+      )
+    );
   const click = (label: string) => {
     const button = Array.from(
       document.querySelectorAll<HTMLButtonElement>("button")
@@ -448,6 +458,35 @@ describe("Expenses table", () => {
     expect(state.deleteExpense).toHaveBeenCalledWith("expense-0");
   });
 
+  it.each([
+    ["warning", true, "Despesas excluídas: 1. Ainda selecionadas: 1."],
+    ["error", false, "Nenhuma despesa selecionada foi excluída."],
+  ])(
+    "emits one %s when selected expenses fail to delete",
+    async (type, firstDeleted, message) => {
+      jest
+        .mocked(state.deleteExpense)
+        .mockResolvedValueOnce(firstDeleted)
+        .mockRejectedValueOnce(new Error("Network failure"));
+      render();
+      const selects = Array.from(
+        container.querySelectorAll<HTMLInputElement>("tbody input")
+      );
+      act(() => selects.forEach((input) => input.click()));
+      click("Excluir despesas selecionadas");
+      expect(state.deleteExpense).not.toHaveBeenCalled();
+      await act(async () => click("Confirmar selecionadas"));
+
+      const notices = document.querySelectorAll(
+        `[aria-label="Notificações"] > [data-type="${type}"]`
+      );
+      expect(notices).toHaveLength(1);
+      expect(notices[0].textContent).toContain(message);
+      expect(selects[0].checked).toBe(!firstDeleted);
+      expect(selects[1].checked).toBe(true);
+    }
+  );
+
   it("lists expenses without the spending summary and preserves filtering", async () => {
     state.expenses = [
       firstExpense,
@@ -507,11 +546,15 @@ describe("Expenses table", () => {
 
   it("keeps loading, error and no-expenses states", () => {
     state.expenses = [];
-    state.error = "Falha ao carregar despesas.";
     render();
     expect(container.textContent).toContain("Nenhuma despesa cadastrada.");
-    expect(container.textContent).toContain("Falha ao carregar despesas.");
-    state.isLoading = true;
+    state.loadStatus.expenses = "error";
+    render();
+    expect(container.textContent).not.toContain("Nenhuma despesa cadastrada.");
+    expect(container.textContent).toContain(
+      "A lista de despesas está indisponível."
+    );
+    state.loadStatus.expenses = "loading";
     render();
     expect(container.querySelector("table")).toBeNull();
     expect(container.querySelector(".animate-spin")).not.toBeNull();

@@ -5,6 +5,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 
 import { useLocalDate } from "@/hooks/useLocalDate";
+import { useToast } from "@/hooks/useToast";
 import {
   formatSpendingPeriod,
   getSpendingPeriod,
@@ -39,14 +40,12 @@ const spendingPeriodLabels: Record<SpendingPeriodOption, string> = {
 };
 
 function SpendingPeriodSettings({ userId }: { userId: string }) {
+  const { notify } = useToast();
   const savedOption = useFinancialStore((state) => state.spendingPeriod);
   const saveSpendingPeriod = useFinancialStore(
     (state) => state.saveSpendingPeriod
   );
   const [draft, setDraft] = useState<SpendingPeriodOption | null>(null);
-  const [saveStatus, setSaveStatus] = useState<"idle" | "saved" | "error">(
-    "idle"
-  );
   const selectedOption = draft ?? savedOption;
   const hasChange = selectedOption !== savedOption;
   const today = useLocalDate();
@@ -57,7 +56,6 @@ function SpendingPeriodSettings({ userId }: { userId: string }) {
     if (!result.success) return;
 
     setDraft(result.data === savedOption ? null : result.data);
-    setSaveStatus("idle");
   };
 
   const submitPeriod = (event: FormEvent<HTMLFormElement>) => {
@@ -65,12 +63,15 @@ function SpendingPeriodSettings({ userId }: { userId: string }) {
     if (!hasChange) return;
 
     if (!saveSpendingPeriod(userId, selectedOption)) {
-      setSaveStatus("error");
+      notify(
+        "error",
+        "Não foi possível salvar o período neste navegador. Tente novamente."
+      );
       return;
     }
 
     setDraft(null);
-    setSaveStatus("saved");
+    notify("success", "Período salvo.");
   };
 
   return (
@@ -125,17 +126,6 @@ function SpendingPeriodSettings({ userId }: { userId: string }) {
               Salvar
             </Button>
           </div>
-          {saveStatus === "error" && (
-            <p role="alert" className="text-sm text-destructive">
-              Não foi possível salvar o período neste navegador. Tente
-              novamente.
-            </p>
-          )}
-          {saveStatus === "saved" && (
-            <p role="status" className="text-sm text-muted-foreground">
-              Período salvo.
-            </p>
-          )}
         </form>
       </CardContent>
     </Card>
@@ -143,15 +133,14 @@ function SpendingPeriodSettings({ userId }: { userId: string }) {
 }
 
 export default function Budget() {
-  const user = useAuthStore((state) => state.user);
+  const { notify } = useToast();
+  const userId = useAuthStore((state) => state.user?.id);
 
   const salary = useFinancialStore((state) => state.salary);
   const loadSalary = useFinancialStore((state) => state.loadSalary);
   const saveSalary = useFinancialStore((state) => state.saveSalary);
-  const isLoading = useFinancialStore((state) => state.isLoading);
-  const error = useFinancialStore((state) => state.error);
+  const loadStatus = useFinancialStore((state) => state.loadStatus.salary);
 
-  const [salaryMessage, setSalaryMessage] = useState("");
   const [isActionLoading, setIsActionLoading] = useState(false);
 
   const {
@@ -167,10 +156,10 @@ export default function Budget() {
   });
 
   useEffect(() => {
-    if (user) {
-      loadSalary(user.id);
+    if (userId) {
+      void loadSalary(userId);
     }
-  }, [user, loadSalary]);
+  }, [userId, loadSalary]);
 
   useEffect(() => {
     reset({
@@ -179,18 +168,16 @@ export default function Budget() {
   }, [salary, reset]);
 
   const onSubmit = async (data: SalaryFormData) => {
+    if (!userId || isActionLoading) return;
     setIsActionLoading(true);
 
-    if (!user) return;
-
     try {
-      await saveSalary(user.id, data.valor);
-
-      setSalaryMessage("Salário atualizado com sucesso");
-
-      setTimeout(() => {
-        setSalaryMessage("");
-      }, 3000);
+      const saved = await saveSalary(userId, data.valor);
+      if (saved) {
+        notify("success", "Salário salvo.");
+      } else {
+        notify("error", "Não foi possível salvar o salário. Tente novamente.");
+      }
     } finally {
       setIsActionLoading(false);
     }
@@ -207,64 +194,81 @@ export default function Budget() {
           </CardHeader>
 
           <CardContent className="space-y-8">
-            <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
-              <div className="space-y-2">
-                <Label htmlFor="salario">Valor do salário</Label>
-
-                <Controller
-                  name="valor"
-                  control={control}
-                  render={({ field }) => (
-                    <NumericFormat
-                      className="input"
-                      customInput={Input}
-                      getInputRef={field.ref}
-                      value={field.value ?? ""}
-                      onValueChange={(values) => {
-                        field.onChange(values.floatValue);
-                      }}
-                      thousandSeparator="."
-                      decimalSeparator=","
-                      prefix="R$ "
-                      decimalScale={2}
-                      fixedDecimalScale
-                      allowNegative={false}
-                      type="text"
-                      inputMode="decimal"
-                      placeholder="R$ 0,00"
-                      aria-invalid={Boolean(errors.valor)}
-                    />
-                  )}
-                />
-
-                {errors.valor && (
-                  <p className="text-sm text-destructive">
-                    {errors.valor.message}
-                  </p>
+            {loadStatus === "error" ? (
+              <div className="space-y-3">
+                <p className="text-sm text-destructive">
+                  O salário está indisponível.
+                </p>
+                {userId && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => void loadSalary(userId)}
+                  >
+                    Tentar novamente
+                  </Button>
                 )}
               </div>
+            ) : loadStatus === "loading" ? (
+              <p className="text-sm text-muted-foreground">
+                Carregando salário...
+              </p>
+            ) : (
+              <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+                <div className="space-y-2">
+                  <Label htmlFor="salario">Valor do salário</Label>
 
-              {error && <p className="text-sm text-destructive">{error}</p>}
+                  <Controller
+                    name="valor"
+                    control={control}
+                    render={({ field }) => (
+                      <NumericFormat
+                        id="salario"
+                        className="input"
+                        customInput={Input}
+                        getInputRef={field.ref}
+                        value={field.value ?? ""}
+                        onValueChange={(values) => {
+                          field.onChange(values.floatValue);
+                        }}
+                        thousandSeparator="."
+                        decimalSeparator=","
+                        prefix="R$ "
+                        decimalScale={2}
+                        fixedDecimalScale
+                        allowNegative={false}
+                        type="text"
+                        inputMode="decimal"
+                        placeholder="R$ 0,00"
+                        aria-invalid={Boolean(errors.valor)}
+                        aria-describedby={
+                          errors.valor ? "salario-error" : undefined
+                        }
+                      />
+                    )}
+                  />
 
-              {salaryMessage && (
-                <p className="text-sm text-center text-chateau-green-500 space-y-2 bg-chateau-green-100 p-2 rounded-2xl">
-                  {salaryMessage}
-                </p>
-              )}
+                  {errors.valor && (
+                    <p id="salario-error" className="text-sm text-destructive">
+                      {errors.valor.message}
+                    </p>
+                  )}
+                </div>
 
-              <div className="flex justify-end">
-                <Button
-                  className="btn-ok-w-max"
-                  type="submit"
-                  disabled={isLoading || isActionLoading}
-                >
-                  {isActionLoading ? "Salvando..." : "Salvar"}
-                </Button>
-              </div>
-            </form>
+                <div className="flex justify-end">
+                  <Button
+                    className="btn-ok-w-max"
+                    type="submit"
+                    disabled={isActionLoading}
+                  >
+                    {isActionLoading ? "Salvando..." : "Salvar"}
+                  </Button>
+                </div>
+              </form>
+            )}
           </CardContent>
         </Card>
-        {user && <SpendingPeriodSettings key={user.id} userId={user.id} />}
+        {userId && <SpendingPeriodSettings key={userId} userId={userId} />}
       </div>
     </>
   );

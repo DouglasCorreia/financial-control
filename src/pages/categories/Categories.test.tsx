@@ -1,5 +1,6 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { ToastProvider } from "@/components/ui/toast";
 import { useFinancialStore } from "@/stores/useFinancialStore";
 import type { FinancialStore } from "@/types";
 import Categories from "./Categories";
@@ -25,14 +26,14 @@ describe("Categories table", () => {
     | "createCategory"
     | "updateCategory"
     | "deleteCategory"
-    | "isLoading"
+    | "loadStatus"
   > = {
     categories: [],
     loadCategories: jest.fn(),
     createCategory: jest.fn(),
     updateCategory: jest.fn(),
     deleteCategory: jest.fn().mockResolvedValue(true),
-    isLoading: false,
+    loadStatus: { salary: "idle", categories: "ready", expenses: "idle" },
   };
 
   beforeAll(() =>
@@ -68,7 +69,14 @@ describe("Categories table", () => {
     jest.clearAllMocks();
   });
 
-  const render = () => act(() => root.render(<Categories />));
+  const render = () =>
+    act(() =>
+      root.render(
+        <ToastProvider>
+          <Categories />
+        </ToastProvider>
+      )
+    );
   const clickAction = async (label: string) => {
     const button = container.querySelector<HTMLButtonElement>(
       `button[aria-label="${label}"]`
@@ -132,5 +140,8 @@ describe("Categories table", () => {
     expect(confirm).toBeDefined();
     await act(async () => confirm?.click());
     expect(state.deleteCategory).toHaveBeenCalledWith("transport");
+    expect(
+      document.querySelector('[aria-label="Notificações"]')?.textContent
+    ).toContain("Categoria excluída.");
   });
 });

@@ -137,7 +137,11 @@ export default function Login() {
               </p>
             )}
 
-            <Button type="submit" className="btn-ok h-9!" disabled={isLoading}>
+            <Button
+              type="submit"
+              className="btn-ok text-[16px]! h-9!"
+              disabled={isLoading}
+            >
               {isLoading ? (
                 <LoaderCircle className="mr-2 h-4 w-4 animate-spin" />
               ) : (

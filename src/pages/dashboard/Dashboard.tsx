@@ -52,7 +52,7 @@ const chartColors = ["#16a34a", "#eab308", "#ef4444"];
 const categoryPreviewLimit = 10;
 
 export default function Dashboard() {
-  const user = useAuthStore((state) => state.user);
+  const userId = useAuthStore((state) => state.user?.id);
 
   const salary = useFinancialStore((state) => state.salary);
   const categories = useFinancialStore((state) => state.categories);
@@ -61,8 +61,12 @@ export default function Dashboard() {
   const loadSalary = useFinancialStore((state) => state.loadSalary);
   const loadCategories = useFinancialStore((state) => state.loadCategories);
   const loadExpenses = useFinancialStore((state) => state.loadExpenses);
-  const isLoading = useFinancialStore((state) => state.isLoading);
-  const error = useFinancialStore((state) => state.error);
+  const loadStatus = useFinancialStore((state) => state.loadStatus);
+  const salaryUnavailable = loadStatus.salary === "error";
+  const expensesUnavailable = loadStatus.expenses === "error";
+  const balanceUnavailable = salaryUnavailable || expensesUnavailable;
+  const categoryTotalsUnavailable =
+    loadStatus.categories === "error" || expensesUnavailable;
   const [showAllCategories, setShowAllCategories] = useState(false);
 
   const currentDate = useLocalDate();
@@ -71,14 +75,14 @@ export default function Dashboard() {
   const { start, endExclusive } = period;
 
   useEffect(() => {
-    if (!user) return;
+    if (!userId) return;
 
     void Promise.all([
-      loadSalary(user.id),
-      loadCategories(user.id),
-      loadExpenses(user.id),
+      loadSalary(userId),
+      loadCategories(userId),
+      loadExpenses(userId),
     ]);
-  }, [user, loadSalary, loadCategories, loadExpenses]);
+  }, [userId, loadSalary, loadCategories, loadExpenses]);
 
   const salaryValue = Number(salary?.valor ?? 0);
 
@@ -162,9 +166,13 @@ export default function Dashboard() {
     return totals;
   }, [expenses, currentYear]);
 
-  if (isLoading && expenses.length === 0 && !salary) {
+  if (Object.values(loadStatus).includes("loading")) {
     return <GlobalLoading />;
   }
+
+  const unavailable = (
+    <p className="text-sm text-destructive">Dados indisponíveis.</p>
+  );
 
   return (
     <section className="w-full max-w-7xl space-y-6">
@@ -172,8 +180,6 @@ export default function Dashboard() {
         title="Visão geral"
         description={`Período de gastos de ${formatSpendingPeriod(period)}`}
       />
-
-      {error && <p className="text-sm text-destructive">{error}</p>}
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         <Card className="card">
@@ -191,7 +197,13 @@ export default function Dashboard() {
           </CardHeader>
 
           <CardContent className="relative">
-            <p className="text-2xl font-bold">{formatCurrency(salaryValue)}</p>
+            {salaryUnavailable ? (
+              unavailable
+            ) : (
+              <p className="text-2xl font-bold">
+                {formatCurrency(salaryValue)}
+              </p>
+            )}
           </CardContent>
         </Card>
 
@@ -209,9 +221,13 @@ export default function Dashboard() {
             </CardTitle>
           </CardHeader>
           <CardContent className="relative">
-            <p className="text-2xl font-bold text-mojo-600">
-              {formatCurrency(totalSpent)}
-            </p>
+            {expensesUnavailable ? (
+              unavailable
+            ) : (
+              <p className="text-2xl font-bold text-mojo-600">
+                {formatCurrency(totalSpent)}
+              </p>
+            )}
           </CardContent>
         </Card>
 
@@ -222,13 +238,17 @@ export default function Dashboard() {
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <p
-              className={`text-2xl font-bold ${
-                remaining >= 0 ? "text-chateau-green-600" : "text-mojo-600"
-              }`}
-            >
-              {formatCurrency(remaining)}
-            </p>
+            {balanceUnavailable ? (
+              unavailable
+            ) : (
+              <p
+                className={`text-2xl font-bold ${
+                  remaining >= 0 ? "text-chateau-green-600" : "text-mojo-600"
+                }`}
+              >
+                {formatCurrency(remaining)}
+              </p>
+            )}
           </CardContent>
         </Card>
       </div>
@@ -246,7 +266,9 @@ export default function Dashboard() {
           </CardHeader>
 
           <CardContent className="min-w-0 space-y-3">
-            {categoryExpenses.length === 0 ? (
+            {categoryTotalsUnavailable ? (
+              unavailable
+            ) : categoryExpenses.length === 0 ? (
               <p className="py-6 text-center text-muted-foreground">
                 Nenhum gasto registrado neste período.
               </p>
@@ -278,18 +300,19 @@ export default function Dashboard() {
                 ))}
               </ul>
             )}
-            {categoryExpenses.length > categoryPreviewLimit && (
-              <Button
-                type="button"
-                variant="default"
-                aria-controls="category-expenses-list"
-                aria-expanded={showAllCategories}
-                onClick={() => setShowAllCategories((showAll) => !showAll)}
-                className="mx-auto mt-3 block cursor-pointer"
-              >
-                {showAllCategories ? "Ver menos" : "Ver todos"}
-              </Button>
-            )}
+            {!categoryTotalsUnavailable &&
+              categoryExpenses.length > categoryPreviewLimit && (
+                <Button
+                  type="button"
+                  variant="default"
+                  aria-controls="category-expenses-list"
+                  aria-expanded={showAllCategories}
+                  onClick={() => setShowAllCategories((showAll) => !showAll)}
+                  className="mx-auto mt-3 block cursor-pointer"
+                >
+                  {showAllCategories ? "Ver menos" : "Ver todos"}
+                </Button>
+              )}
           </CardContent>
         </Card>
 
@@ -299,7 +322,9 @@ export default function Dashboard() {
           </CardHeader>
 
           <CardContent>
-            {salaryValue === 0 && totalSpent === 0 ? (
+            {balanceUnavailable ? (
+              unavailable
+            ) : salaryValue === 0 && totalSpent === 0 ? (
               <p className="py-20 text-center text-muted-foreground">
                 Cadastre seu salário e suas despesas para visualizar o gráfico.
               </p>
@@ -339,25 +364,29 @@ export default function Dashboard() {
           </CardHeader>
 
           <CardContent>
-            <div className="h-80">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={monthlyExpenses}>
-                  <CartesianGrid strokeDasharray="3 3" vertical={false} />
-                  <XAxis dataKey="month" />
-                  <YAxis tickFormatter={(value) => `R$ ${value}`} />
-                  <Tooltip
-                    formatter={(value) => formatCurrency(Number(value))}
-                  />
-                  <Legend />
-                  <Bar
-                    dataKey="currentYear"
-                    name={String(currentYear)}
-                    fill="#3b82f6"
-                    radius={[4, 4, 0, 0]}
-                  />
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
+            {expensesUnavailable ? (
+              unavailable
+            ) : (
+              <div className="h-80">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={monthlyExpenses}>
+                    <CartesianGrid strokeDasharray="3 3" vertical={false} />
+                    <XAxis dataKey="month" />
+                    <YAxis tickFormatter={(value) => `R$ ${value}`} />
+                    <Tooltip
+                      formatter={(value) => formatCurrency(Number(value))}
+                    />
+                    <Legend />
+                    <Bar
+                      dataKey="currentYear"
+                      name={String(currentYear)}
+                      fill="#3b82f6"
+                      radius={[4, 4, 0, 0]}
+                    />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            )}
           </CardContent>
         </Card>
       </div>

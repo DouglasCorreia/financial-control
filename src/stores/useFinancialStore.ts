@@ -4,9 +4,17 @@ import {
   spendingPeriodSchema,
 } from "@/lib/spending-period";
 import { supabase } from "@/services/supabase";
-import type { ExpenseInput, FinancialStore } from "@/types";
+import type { ExpenseInput, FinancialResource, FinancialStore } from "@/types";
 
-let activeUserId: string | null = null;
+let activeAccount = { userId: null as string | null };
+const pendingLoads = new Map<FinancialResource, Promise<void>>();
+let isSavingSalary = false;
+
+const initialLoadStatus: FinancialStore["loadStatus"] = {
+  salary: "idle",
+  categories: "idle",
+  expenses: "idle",
+};
 
 const spendingPeriodKey = (userId: string) =>
   `financial-control-spending-period:${userId}`;
@@ -24,24 +32,80 @@ function loadSpendingPeriod(userId: string | null) {
   }
 }
 
-export const useFinancialStore = create<FinancialStore>((set) => ({
-  setActiveUserId: (userId) => {
-    if (activeUserId === userId) return;
+function load<K extends FinancialResource>(
+  userId: string,
+  resource: K,
+  request: () => PromiseLike<{
+    data: FinancialStore[K] | null;
+    error: { message: string } | null;
+  }>,
+  emptyValue: FinancialStore[K]
+): Promise<void> {
+  const account = activeAccount;
+  if (account.userId !== userId) return Promise.resolve();
 
-    activeUserId = userId;
-    set({
+  const pending = pendingLoads.get(resource);
+  if (pending) return pending;
+
+  const finish = (result: { data: FinancialStore[K] } | { error: string }) => {
+    if (activeAccount !== account) return;
+
+    pendingLoads.delete(resource);
+    useFinancialStore.setState((state) => ({
+      ...("data" in result ? { [resource]: result.data } : result),
+      isLoading: isSavingSalary || pendingLoads.size > 0,
+      loadStatus: {
+        ...state.loadStatus,
+        [resource]: "data" in result ? "ready" : "error",
+      },
+    }));
+  };
+  const promise = Promise.resolve().then(async () => {
+    if (activeAccount !== account) return;
+
+    try {
+      const { data, error } = await request();
+      finish(error ? { error: error.message } : { data: data ?? emptyValue });
+    } catch (error) {
+      finish({
+        error:
+          error instanceof Error ? error.message : "Falha no carregamento.",
+      });
+    }
+  });
+
+  pendingLoads.set(resource, promise);
+  useFinancialStore.setState((state) => ({
+    isLoading: true,
+    error: null,
+    loadStatus: { ...state.loadStatus, [resource]: "loading" },
+  }));
+  return promise;
+}
+
+export const useFinancialStore = create<FinancialStore>((set, get) => ({
+  setActiveUserId: (userId) => {
+    if (activeAccount.userId === userId) return;
+
+    activeAccount = { userId };
+    pendingLoads.clear();
+    isSavingSalary = false;
+    set((state) => ({
+      accountVersion: state.accountVersion + 1,
       spendingPeriod: loadSpendingPeriod(userId),
       salary: null,
       categories: [],
       expenses: [],
       isLoading: false,
       error: null,
-    });
+      loadStatus: initialLoadStatus,
+    }));
   },
+  accountVersion: 0,
   spendingPeriod: defaultSpendingPeriod,
 
   saveSpendingPeriod: (userId, option) => {
-    if (activeUserId !== userId) return false;
+    if (activeAccount.userId !== userId) return false;
 
     try {
       localStorage.setItem(spendingPeriodKey(userId), option);
@@ -62,6 +126,7 @@ export const useFinancialStore = create<FinancialStore>((set) => ({
 
   isLoading: false,
   error: null,
+  loadStatus: initialLoadStatus,
 
   setPeriod: (month, year) => {
     set({
@@ -70,139 +135,98 @@ export const useFinancialStore = create<FinancialStore>((set) => ({
     });
   },
 
-  loadExpenses: async (userId) => {
-    if (activeUserId !== userId) return;
+  loadExpenses: (userId) =>
+    load(
+      userId,
+      "expenses",
+      () =>
+        supabase
+          .from("expenses")
+          .select("*")
+          .eq("user_id", userId)
+          .order("data_gasto", { ascending: false }),
+      []
+    ),
 
-    set({
-      isLoading: true,
-      error: null,
-    });
+  loadSalary: (userId) =>
+    load(
+      userId,
+      "salary",
+      () =>
+        supabase
+          .from("salaries")
+          .select("id, user_id, valor, created_at")
+          .eq("user_id", userId)
+          .maybeSingle(),
+      null
+    ),
+
+  saveSalary: async (userId, valor) => {
+    const account = activeAccount;
+    if (account.userId !== userId || isSavingSalary) return false;
+
+    isSavingSalary = true;
+    set({ isLoading: true, error: null });
 
     try {
       const { data, error } = await supabase
-        .from("expenses")
-        .select("*")
-        .eq("user_id", userId)
-        .order("data_gasto", { ascending: false });
+        .from("salaries")
+        .upsert(
+          {
+            user_id: userId,
+            valor,
+          },
+          {
+            onConflict: "user_id",
+          }
+        )
+        .select("id, user_id, valor, created_at")
+        .single();
 
-      if (activeUserId !== userId) return;
-
-      if (error) {
-        throw error;
+      if (activeAccount !== account) return false;
+      if (error || !data) {
+        set({ error: error?.message ?? "Falha ao salvar o salário." });
+        return false;
       }
-
       set({
-        expenses: data ?? [],
-        isLoading: false,
+        salary: data,
+        loadStatus: { ...get().loadStatus, salary: "ready" },
       });
+      return true;
     } catch (error) {
-      if (activeUserId !== userId) return;
-
-      set({
-        error:
-          error instanceof Error ? error.message : "Erro ao carregar despesas.",
-        isLoading: false,
-      });
+      if (activeAccount === account) {
+        set({
+          error:
+            error instanceof Error
+              ? error.message
+              : "Falha ao salvar o salário.",
+        });
+      }
+      return false;
+    } finally {
+      if (activeAccount === account) {
+        isSavingSalary = false;
+        set({ isLoading: pendingLoads.size > 0 });
+      }
     }
   },
 
-  loadSalary: async (userId) => {
-    if (activeUserId !== userId) return;
-
-    set({
-      isLoading: true,
-      error: null,
-    });
-
-    const { data, error } = await supabase
-      .from("salaries")
-      .select("id, user_id, valor, created_at")
-      .eq("user_id", userId)
-      .maybeSingle();
-
-    if (activeUserId !== userId) return;
-
-    if (error) {
-      set({
-        isLoading: false,
-        error: error.message,
-      });
-
-      return;
-    }
-
-    set({
-      salary: data,
-      isLoading: false,
-    });
-  },
-
-  saveSalary: async (userId, valor) => {
-    if (activeUserId !== userId) return;
-
-    set({
-      isLoading: true,
-      error: null,
-    });
-
-    const { data, error } = await supabase
-      .from("salaries")
-      .upsert(
-        {
-          user_id: userId,
-          valor,
-        },
-        {
-          onConflict: "user_id",
-        }
-      )
-      .select("id, user_id, valor, created_at")
-      .single();
-
-    if (activeUserId !== userId) return;
-
-    if (error) {
-      set({
-        isLoading: false,
-        error: error.message,
-      });
-
-      return;
-    }
-
-    set({
-      salary: data,
-      isLoading: false,
-    });
-  },
-
-  loadCategories: async (userId) => {
-    if (activeUserId !== userId) return;
-
-    set({ isLoading: true, error: null });
-
-    const { data, error } = await supabase
-      .from("categories")
-      .select("id, user_id, nome, cor, created_at")
-      .eq("user_id", userId)
-      .order("nome");
-
-    if (activeUserId !== userId) return;
-
-    if (error) {
-      set({ isLoading: false, error: error.message });
-
-      return;
-    }
-
-    set({
-      categories: data ?? [],
-      isLoading: false,
-    });
-  },
+  loadCategories: (userId) =>
+    load(
+      userId,
+      "categories",
+      () =>
+        supabase
+          .from("categories")
+          .select("id, user_id, nome, cor, created_at")
+          .eq("user_id", userId)
+          .order("nome"),
+      []
+    ),
 
   createCategory: async (userId, nome, cor) => {
-    if (activeUserId !== userId) return false;
+    const account = activeAccount;
+    if (account.userId !== userId) return false;
 
     const { data, error } = await supabase
       .from("categories")
@@ -214,7 +238,7 @@ export const useFinancialStore = create<FinancialStore>((set) => ({
       .select()
       .single();
 
-    if (activeUserId !== userId) return false;
+    if (activeAccount !== account) return false;
 
     if (error) {
       set({ error: error.message });
@@ -229,8 +253,8 @@ export const useFinancialStore = create<FinancialStore>((set) => ({
   },
 
   updateCategory: async (id, nome, cor) => {
-    const requestUserId = activeUserId;
-    if (!requestUserId) return false;
+    const account = activeAccount;
+    if (!account.userId) return false;
 
     const { data, error } = await supabase
       .from("categories")
@@ -239,7 +263,7 @@ export const useFinancialStore = create<FinancialStore>((set) => ({
       .select()
       .single();
 
-    if (activeUserId !== requestUserId) return false;
+    if (activeAccount !== account) return false;
 
     if (error) {
       set({ error: error.message });
@@ -256,12 +280,12 @@ export const useFinancialStore = create<FinancialStore>((set) => ({
   },
 
   deleteCategory: async (id) => {
-    const requestUserId = activeUserId;
-    if (!requestUserId) return false;
+    const account = activeAccount;
+    if (!account.userId) return false;
 
     const { error } = await supabase.from("categories").delete().eq("id", id);
 
-    if (activeUserId !== requestUserId) return false;
+    if (activeAccount !== account) return false;
 
     if (error) {
       set({ error: error.message });
@@ -277,7 +301,8 @@ export const useFinancialStore = create<FinancialStore>((set) => ({
   },
 
   createExpense: async (userId, expense: ExpenseInput) => {
-    if (activeUserId !== userId) return false;
+    const account = activeAccount;
+    if (account.userId !== userId) return false;
 
     const { data, error } = await supabase
       .from("expenses")
@@ -288,7 +313,7 @@ export const useFinancialStore = create<FinancialStore>((set) => ({
       .select()
       .single();
 
-    if (activeUserId !== userId) return false;
+    if (activeAccount !== account) return false;
 
     if (error) {
       set({ error: error.message });
@@ -304,8 +329,8 @@ export const useFinancialStore = create<FinancialStore>((set) => ({
   },
 
   updateExpense: async (id, expense: ExpenseInput) => {
-    const requestUserId = activeUserId;
-    if (!requestUserId) return false;
+    const account = activeAccount;
+    if (!account.userId) return false;
 
     const { data, error } = await supabase
       .from("expenses")
@@ -314,7 +339,7 @@ export const useFinancialStore = create<FinancialStore>((set) => ({
       .select()
       .single();
 
-    if (activeUserId !== requestUserId) return false;
+    if (activeAccount !== account) return false;
 
     if (error) {
       set({ error: error.message });
@@ -330,12 +355,12 @@ export const useFinancialStore = create<FinancialStore>((set) => ({
   },
 
   deleteExpense: async (id) => {
-    const requestUserId = activeUserId;
-    if (!requestUserId) return false;
+    const account = activeAccount;
+    if (!account.userId) return false;
 
     const { error } = await supabase.from("expenses").delete().eq("id", id);
 
-    if (activeUserId !== requestUserId) return false;
+    if (activeAccount !== account) return false;
 
     if (error) {
       set({ error: error.message });
@@ -351,14 +376,15 @@ export const useFinancialStore = create<FinancialStore>((set) => ({
   },
 
   deleteAllExpenses: async (userId) => {
-    if (activeUserId !== userId) return false;
+    const account = activeAccount;
+    if (account.userId !== userId) return false;
 
     const { error } = await supabase
       .from("expenses")
       .delete()
       .eq("user_id", userId);
 
-    if (activeUserId !== userId) return false;
+    if (activeAccount !== account) return false;
 
     if (error) {
       set({ error: error.message });

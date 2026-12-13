@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Copy, Filter, Pencil, Plus, Trash2 } from "lucide-react";
 
 import { useAuthStore } from "@/stores/useAuthStore";
+import { useToast } from "@/hooks/useToast";
 import { useFinancialStore } from "@/stores/useFinancialStore";
 import type { Expense } from "@/types";
 import type { ExpenseFormData } from "@/pages/expenses/expense.schema";
@@ -69,7 +70,8 @@ const formatDate = (value: string) =>
   new Intl.DateTimeFormat("pt-BR").format(new Date(`${value}T00:00:00`));
 
 export default function Expenses() {
-  const user = useAuthStore((state) => state.user);
+  const { notify, isActive } = useToast();
+  const userId = useAuthStore((state) => state.user?.id);
 
   const categories = useFinancialStore((state) => state.categories);
   const expenses = useFinancialStore((state) => state.expenses);
@@ -81,8 +83,11 @@ export default function Expenses() {
   const deleteAllExpenses = useFinancialStore(
     (state) => state.deleteAllExpenses
   );
-  const isLoading = useFinancialStore((state) => state.isLoading);
-  const error = useFinancialStore((state) => state.error);
+  const loadStatus = useFinancialStore((state) => state.loadStatus);
+  const isLoading =
+    loadStatus.expenses === "loading" || loadStatus.categories === "loading";
+  const expensesUnavailable = loadStatus.expenses === "error";
+  const categoriesUnavailable = loadStatus.categories === "error";
 
   const [expenseDialogOpen, setExpenseDialogOpen] = useState(false);
   const [editingExpense, setEditingExpense] = useState<Expense | null>(null);
@@ -149,11 +154,11 @@ export default function Expenses() {
   }, [activePage, sortedExpenses]);
 
   useEffect(() => {
-    if (!user) return;
+    if (!userId) return;
 
-    void loadCategories(user.id);
-    void loadExpenses(user.id);
-  }, [user, loadCategories, loadExpenses]);
+    void loadCategories(userId);
+    void loadExpenses(userId);
+  }, [userId, loadCategories, loadExpenses]);
 
   const openCreateDialog = () => {
     if (isActionLoading) return;
@@ -178,7 +183,7 @@ export default function Expenses() {
   };
 
   const onExpenseSubmit = async (data: ExpenseFormData) => {
-    if (!user || isActionLoading) return false;
+    if (!userId || isActionLoading) return false;
 
     setIsActionLoading(true);
 
@@ -188,12 +193,21 @@ export default function Expenses() {
         descricao: data.descricao.trim() || null,
       };
 
-      const success = editingExpense
-        ? await updateExpense(editingExpense.id, payload)
-        : await createExpense(user.id, payload);
+      const save = editingExpense
+        ? updateExpense(editingExpense.id, payload)
+        : createExpense(userId, payload);
+      const success = await save.catch(() => false);
 
       if (success) {
         setCurrentPage(1);
+        const message = editingExpense
+          ? "Despesa atualizada."
+          : initialExpense
+            ? "Despesa duplicada."
+            : "Despesa criada.";
+        notify("success", message);
+      } else {
+        notify("error", "Não foi possível salvar a despesa. Tente novamente.");
       }
 
       return success;
@@ -224,7 +238,9 @@ export default function Expenses() {
     setIsActionLoading(true);
 
     try {
-      const success = await deleteExpense(expenseToDelete.id);
+      const success = await deleteExpense(expenseToDelete.id).catch(
+        () => false
+      );
 
       if (success) {
         setExpenseToDelete(null);
@@ -233,6 +249,9 @@ export default function Expenses() {
           nextIds.delete(expenseToDelete.id);
           return nextIds;
         });
+        notify("success", "Despesa excluída.");
+      } else {
+        notify("error", "Não foi possível excluir a despesa. Tente novamente.");
       }
     } finally {
       setIsActionLoading(false);
@@ -245,24 +264,36 @@ export default function Expenses() {
     setIsActionLoading(true);
     const idsToDelete = Array.from(selectedExpenseIds);
     const remainingIds = new Set(idsToDelete);
-    let allDeleted = true;
 
     try {
       for (const expenseId of idsToDelete) {
-        const success = await deleteExpense(expenseId);
+        if (!isActive()) return;
+
+        const success = await deleteExpense(expenseId).catch(() => false);
 
         if (success) {
           remainingIds.delete(expenseId);
-        } else {
-          allDeleted = false;
         }
       }
 
       setSelectedExpenseIds(remainingIds);
 
-      if (allDeleted) {
+      const failedCount = remainingIds.size;
+      const deletedCount = idsToDelete.length - failedCount;
+      if (failedCount === 0) {
         setDeleteSelectedOpen(false);
         setCurrentPage(1);
+        notify("success", "Despesas selecionadas excluídas.");
+      } else if (deletedCount === 0) {
+        notify(
+          "error",
+          "Nenhuma despesa selecionada foi excluída. Tente novamente."
+        );
+      } else {
+        notify(
+          "warning",
+          `Despesas excluídas: ${deletedCount}. Ainda selecionadas: ${failedCount}.`
+        );
       }
     } finally {
       setIsActionLoading(false);
@@ -270,17 +301,23 @@ export default function Expenses() {
   };
 
   const confirmDeleteAll = async () => {
-    if (!user || isActionLoading) return;
+    if (!userId || isActionLoading) return;
 
     setIsActionLoading(true);
 
     try {
-      const success = await deleteAllExpenses(user.id);
+      const success = await deleteAllExpenses(userId).catch(() => false);
 
       if (success) {
         setDeleteAllOpen(false);
         setSelectedExpenseIds(new Set());
         setCurrentPage(1);
+        notify("success", "Todas as despesas foram excluídas.");
+      } else {
+        notify(
+          "error",
+          "Não foi possível excluir todas as despesas. Tente novamente."
+        );
       }
     } finally {
       setIsActionLoading(false);
@@ -456,6 +493,9 @@ export default function Expenses() {
       label: "Categoria",
       cellClassName: "whitespace-normal wrap-anywhere",
       renderCell: (expense) => {
+        if (categoriesUnavailable && expense.categoria_id)
+          return "Indisponível";
+
         const category = categoryById.get(expense.categoria_id ?? "");
         return (
           <CategoryTag
@@ -544,7 +584,7 @@ export default function Expenses() {
             size="icon"
             type="button"
             onClick={() => openEditDialog(expense)}
-            disabled={isLoading || isActionLoading}
+            disabled={isLoading || isActionLoading || categoriesUnavailable}
             aria-label={`Editar ${expense.nome}`}
           >
             <Pencil />
@@ -554,7 +594,7 @@ export default function Expenses() {
             size="icon"
             type="button"
             onClick={() => openDuplicateDialog(expense)}
-            disabled={isLoading || isActionLoading}
+            disabled={isLoading || isActionLoading || categoriesUnavailable}
             aria-label={`Duplicar ${expense.nome}`}
           >
             <Copy />
@@ -590,7 +630,12 @@ export default function Expenses() {
               className="btn-danger-w-max"
               type="button"
               variant="destructive"
-              disabled={expenses.length === 0 || isLoading || isActionLoading}
+              disabled={
+                expensesUnavailable ||
+                expenses.length === 0 ||
+                isLoading ||
+                isActionLoading
+              }
               onClick={() => setDeleteAllOpen(true)}
             >
               <Trash2 /> <span className="hidden md:inline">Excluir todas</span>
@@ -601,7 +646,10 @@ export default function Expenses() {
               type="button"
               variant="destructive"
               disabled={
-                selectedExpenseIds.size === 0 || isLoading || isActionLoading
+                expensesUnavailable ||
+                selectedExpenseIds.size === 0 ||
+                isLoading ||
+                isActionLoading
               }
               onClick={() => setDeleteSelectedOpen(true)}
               aria-label="Excluir despesas selecionadas"
@@ -627,21 +675,31 @@ export default function Expenses() {
               className="btn-ok-w-max"
               type="button"
               onClick={openCreateDialog}
-              disabled={isLoading || isActionLoading}
+              disabled={isLoading || isActionLoading || categoriesUnavailable}
             >
               <Plus /> <span className="hidden md:inline">Despesa</span>
             </Button>
           </ActionButtonGroup>
         }
       />
-      {error && <p className="text-sm text-destructive">{error}</p>}
-
       <div className="mt-4 flex min-w-0 flex-col gap-3">
         <h2 id="expenses-list-title" className="text-md font-semibold">
           Listagem de despesas
         </h2>
 
-        {expenses.length > 0 && (
+        {categoriesUnavailable && (
+          <p className="text-sm text-destructive">
+            As categorias estão indisponíveis. Recarregue a página para usar os
+            campos de categoria.
+          </p>
+        )}
+        {expensesUnavailable && (
+          <p className="text-sm text-destructive">
+            A lista de despesas está indisponível. Recarregue a página para
+            tentar novamente.
+          </p>
+        )}
+        {!expensesUnavailable && expenses.length > 0 && (
           <DataTable
             rows={visibleExpenses}
             columns={columns}
@@ -653,15 +711,7 @@ export default function Expenses() {
         )}
       </div>
 
-      {isLoading && expenses.length === 0 && (
-        <Card className="mt-4">
-          <CardContent className="text-center text-muted-foreground">
-            Carregando despesas...
-          </CardContent>
-        </Card>
-      )}
-
-      {!isLoading && filteredExpenses.length === 0 && (
+      {!expensesUnavailable && filteredExpenses.length === 0 && (
         <Card className="mt-4">
           <CardContent className="text-center text-muted-foreground">
             {expenses.length === 0
@@ -671,15 +721,17 @@ export default function Expenses() {
         </Card>
       )}
 
-      <PaginationControls
-        currentPage={activePage}
-        totalPages={totalPages}
-        totalItems={filteredExpenses.length}
-        itemsPerPage={ITEMS_PER_PAGE}
-        itemLabel="despesas"
-        disabled={isActionLoading}
-        onPageChange={setCurrentPage}
-      />
+      {!expensesUnavailable && (
+        <PaginationControls
+          currentPage={activePage}
+          totalPages={totalPages}
+          totalItems={filteredExpenses.length}
+          itemsPerPage={ITEMS_PER_PAGE}
+          itemLabel="despesas"
+          disabled={isActionLoading}
+          onPageChange={setCurrentPage}
+        />
+      )}
       <ExpenseDialog
         open={expenseDialogOpen}
         onOpenChange={(open) => {
@@ -721,10 +773,14 @@ export default function Expenses() {
         selectedExpenseCount={selectedExpenseIds.size}
         isActionLoading={isActionLoading}
         onExpenseDeleteOpenChange={(open) => {
-          if (!open) setExpenseToDelete(null);
+          if (!open && !isActionLoading) setExpenseToDelete(null);
         }}
-        onDeleteAllOpenChange={setDeleteAllOpen}
-        onDeleteSelectedOpenChange={setDeleteSelectedOpen}
+        onDeleteAllOpenChange={(open) => {
+          if (!isActionLoading) setDeleteAllOpen(open);
+        }}
+        onDeleteSelectedOpenChange={(open) => {
+          if (!isActionLoading) setDeleteSelectedOpen(open);
+        }}
         onConfirmDelete={confirmDelete}
         onConfirmDeleteAll={confirmDeleteAll}
         onConfirmDeleteSelected={confirmDeleteSelected}

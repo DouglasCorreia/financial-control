@@ -94,6 +94,8 @@ As rotas privadas passam por `ProtectedRoute` e compartilham `AppLayout`. Caminh
 
 - `useAuthStore`: sessão, usuário, perfil, inicialização, login, cadastro e logout. Sincroniza o usuário ativo da store financeira nas mudanças de autenticação.
 - `useFinancialStore` mantém salário, categorias, despesas e a preferência de período de gastos. Carrega e valida a opção em `localStorage` ao trocar de conta, com uma chave por usuário. Mantém verificações do usuário ativo para evitar aplicar respostas de outra sessão.
+- Os carregamentos financeiros registram o estado por recurso e compartilham uma solicitação em andamento do mesmo recurso na mesma conta. O layout autenticado emite toast quando um carregamento falha. As telas usam o estado por recurso para identificar dados indisponíveis.
+- O layout autenticado vincula o provedor de toasts ao usuário ativo. As ações da tela emitem mensagens quando recebem o resultado. A troca de conta descarta os toasts da sessão anterior.
 - `useThemeStore`: tema claro/escuro, persistido no armazenamento local pela middleware `persist` do Zustand.
 - `services/supabase.ts`: cliente compartilhado configurado por `VITE_SUPABASE_URL` e `VITE_SUPABASE_ANON_KEY`. A ausência dessas variáveis gera erro na criação do cliente.
 - As stores concentram as operações financeiras e de autenticação; a página de perfil também chama o cliente Supabase diretamente. Preserve esses contratos em mudanças de organização.

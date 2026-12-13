@@ -1,5 +1,6 @@
 import { act, useLayoutEffect, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { ToastProvider } from "@/components/ui/toast";
 import Dashboard from "@/pages/dashboard/Dashboard";
 import ExpenseDialog from "@/pages/expenses/components/ExpenseDialog";
 import { useFinancialStore } from "@/stores/useFinancialStore";
@@ -96,6 +97,18 @@ describe("spending period in the financial pages", () => {
     return button;
   };
 
+  const notifications = () =>
+    document.querySelector('[aria-label="Notificações"]');
+
+  const renderBudget = () =>
+    act(() =>
+      root.render(
+        <ToastProvider>
+          <Budget />
+        </ToastProvider>
+      )
+    );
+
   const renderDashboardWithCategories = (count: number) => {
     const categories = Array.from({ length: count }, (_, index) => ({
       id: `category-${index + 1}`,
@@ -154,7 +167,7 @@ describe("spending period in the financial pages", () => {
   });
 
   it("applies the saved option without a salary and updates the dashboard at midnight", () => {
-    act(() => root.render(<Budget />));
+    renderBudget();
     expect(getSavePeriodButton().disabled).toBe(true);
     expect(chooseFifthBusinessDay().value).toBe("fifth-business-day");
     expect(localStorage.getItem(preferenceKey)).toBeNull();
@@ -170,7 +183,7 @@ describe("spending period in the financial pages", () => {
     expect(periodNote?.textContent).toBe(
       "Período atual 06/11/2026 a 06/12/2026"
     );
-    expect(container.textContent).toContain("Período salvo.");
+    expect(notifications()?.textContent).toContain("Período salvo.");
 
     act(() => {
       useFinancialStore.setState({
@@ -231,13 +244,13 @@ describe("spending period in the financial pages", () => {
       .mockImplementation(() => {
         throw new DOMException("Full", "QuotaExceededError");
       });
-    act(() => root.render(<Budget />));
+    renderBudget();
 
     const select = chooseFifthBusinessDay();
     act(() => getSavePeriodButton().click());
-    expect(container.querySelector('[role="alert"]')?.textContent).toContain(
-      "Não foi possível salvar"
-    );
+    expect(
+      notifications()?.querySelector('[data-type="error"]')?.textContent
+    ).toContain("Não foi possível salvar");
     expect(store().spendingPeriod).toBe("calendar-month");
     expect(localStorage.getItem(preferenceKey)).toBeNull();
     expect(select.value).toBe("fifth-business-day");
@@ -245,7 +258,69 @@ describe("spending period in the financial pages", () => {
     storageWrite.mockRestore();
     act(() => getSavePeriodButton().click());
     expect(localStorage.getItem(preferenceKey)).toBe("fifth-business-day");
-    expect(container.querySelector('[role="alert"]')).toBeNull();
+    expect(
+      notifications()?.querySelector('[data-type="success"]')?.textContent
+    ).toContain("Período salvo.");
+  });
+
+  it("only confirms a salary after a successful save", async () => {
+    const save = jest
+      .spyOn(store(), "saveSalary")
+      .mockResolvedValueOnce(false)
+      .mockResolvedValueOnce(true);
+    useFinancialStore.setState({
+      salary: {
+        id: "salary",
+        user_id: "test-user",
+        valor: 500,
+        created_at: null,
+      },
+    });
+    renderBudget();
+
+    const salary = container.querySelector<HTMLInputElement>("#salario");
+    const form = salary?.form;
+    expect(form).not.toBeNull();
+    await act(async () => {
+      form?.dispatchEvent(
+        new Event("submit", { bubbles: true, cancelable: true })
+      );
+    });
+    expect(
+      notifications()?.querySelector('[data-type="error"]')?.textContent
+    ).toContain("Não foi possível salvar o salário");
+    expect(notifications()?.querySelector('[data-type="success"]')).toBeNull();
+    expect(salary?.value).toBe("R$ 500,00");
+
+    await act(async () => {
+      form?.dispatchEvent(
+        new Event("submit", { bubbles: true, cancelable: true })
+      );
+    });
+    expect(save).toHaveBeenLastCalledWith("test-user", 500);
+    expect(
+      notifications()?.querySelector('[data-type="success"]')?.textContent
+    ).toBe("Salário salvo.");
+  });
+
+  it("shows unavailable dashboard data without presenting failed values as zero", () => {
+    useFinancialStore.setState({
+      loadStatus: { salary: "ready", categories: "ready", expenses: "error" },
+      salary: {
+        id: "salary",
+        user_id: "test-user",
+        valor: 500,
+        created_at: null,
+      },
+    });
+    act(() => root.render(<Dashboard />));
+    expect(container.textContent).toContain(currency.format(500));
+    expect(container.textContent).toContain("Dados indisponíveis.");
+    expect(container.textContent).not.toContain(currency.format(0));
+    expect(container.textContent).not.toContain(
+      "Nenhum gasto registrado neste período."
+    );
+    expect(container.querySelector('[data-chart="annual"]')).toBeNull();
   });
 
   it("uses the new cycle when the local day changes during mounting", () => {
@@ -260,7 +335,9 @@ describe("spending period in the financial pages", () => {
     act(() =>
       root.render(
         <>
-          <Budget />
+          <ToastProvider>
+            <Budget />
+          </ToastProvider>
           <AdvanceClockOnMount />
         </>
       )

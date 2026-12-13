@@ -38,8 +38,12 @@ export type ExpenseInput = Pick<
   | "status_pagamento"
 >;
 
+export type FinancialResource = "salary" | "categories" | "expenses";
+export type FinancialLoadStatus = "idle" | "loading" | "ready" | "error";
+
 export type FinancialStore = {
   setActiveUserId: (userId: string | null) => void;
+  accountVersion: number;
   spendingPeriod: SpendingPeriodOption;
   saveSpendingPeriod: (userId: string, option: SpendingPeriodOption) => boolean;
   salary: Salary | null;
@@ -49,10 +53,11 @@ export type FinancialStore = {
   selectedYear: number;
   isLoading: boolean;
   error: string | null;
+  loadStatus: Record<FinancialResource, FinancialLoadStatus>;
   setPeriod: (month: number, year: number) => void;
   loadExpenses: (userId: string) => Promise<void>;
   loadSalary: (userId: string) => Promise<void>;
-  saveSalary: (userId: string, valor: number) => Promise<void>;
+  saveSalary: (userId: string, valor: number) => Promise<boolean>;
   loadCategories: (userId: string) => Promise<void>;
   createCategory: (
     userId: string,
