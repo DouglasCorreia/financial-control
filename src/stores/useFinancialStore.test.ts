@@ -6,8 +6,21 @@ const store = useFinancialStore.getState;
 const { supabase } = jest.requireMock<{ supabase: { from: jest.Mock } }>(
   "@/services/supabase"
 );
-const accountA = "financial-control-spending-period:account-a";
-const accountB = "financial-control-spending-period:account-b";
+const profilePreference = (spending_period: string) => ({
+  data: { spending_period },
+  error: null,
+});
+
+function profileQuery() {
+  const query = {
+    select: jest.fn().mockReturnThis(),
+    update: jest.fn().mockReturnThis(),
+    eq: jest.fn().mockReturnThis(),
+    single: jest.fn(),
+  };
+  supabase.from.mockReturnValue(query);
+  return query;
+}
 
 beforeEach(() => {
   store().setActiveUserId(null);
@@ -17,57 +30,102 @@ beforeEach(() => {
 
 afterEach(() => jest.restoreAllMocks());
 
-it("persists only the chosen option and restores it for the matching account", () => {
+it("saves the preference on the profile and restores it for the matching account", async () => {
+  const query = profileQuery();
+  query.single.mockResolvedValueOnce(profilePreference("calendar-month"));
   store().setActiveUserId("account-a");
-  expect(store().saveSpendingPeriod("account-a", "fifth-business-day")).toBe(
-    true
-  );
-  expect(localStorage.getItem(accountA)).toBe("fifth-business-day");
+  await store().loadSpendingPeriod("account-a");
+  expect(supabase.from).toHaveBeenLastCalledWith("profiles");
+  expect(query.select).toHaveBeenLastCalledWith("spending_period");
+  expect(query.eq).toHaveBeenLastCalledWith("id", "account-a");
+  expect(store().spendingPeriod).toBe("calendar-month");
+
+  query.single.mockResolvedValueOnce(profilePreference("fifth-business-day"));
+  await expect(
+    store().saveSpendingPeriod("account-a", "fifth-business-day")
+  ).resolves.toBe(true);
+  expect(query.update).toHaveBeenCalledWith({
+    spending_period: "fifth-business-day",
+  });
+  expect(query.eq).toHaveBeenLastCalledWith("id", "account-a");
+  expect(store().spendingPeriod).toBe("fifth-business-day");
 
   store().setActiveUserId("account-b");
-  expect(store().spendingPeriod).toBe("calendar-month");
-  expect(store().saveSpendingPeriod("account-b", "last-business-day")).toBe(
-    true
-  );
-  expect(localStorage.getItem(accountB)).toBe("last-business-day");
+  expect(store().spendingPeriod).toBeNull();
+  query.single.mockResolvedValueOnce(profilePreference("last-business-day"));
+  await store().loadSpendingPeriod("account-b");
+  expect(query.eq).toHaveBeenLastCalledWith("id", "account-b");
+  expect(store().spendingPeriod).toBe("last-business-day");
 
   store().setActiveUserId(null);
-  expect(store().spendingPeriod).toBe("calendar-month");
+  expect(store().spendingPeriod).toBeNull();
   store().setActiveUserId("account-a");
+  query.single.mockResolvedValueOnce(profilePreference("fifth-business-day"));
+  await store().loadSpendingPeriod("account-a");
   expect(store().spendingPeriod).toBe("fifth-business-day");
-  store().setActiveUserId("account-b");
-  expect(store().spendingPeriod).toBe("last-business-day");
 });
 
-it("falls back to the calendar month for invalid or unreadable preferences", () => {
-  localStorage.setItem(accountA, "unknown-option");
+it("ignores a browser preference and allows a retry after invalid or failed profile reads", async () => {
+  localStorage.setItem(
+    "financial-control-spending-period:account-a",
+    "last-business-day"
+  );
+  const query = profileQuery();
+  query.single
+    .mockResolvedValueOnce(profilePreference("unknown-option"))
+    .mockResolvedValueOnce({ data: null, error: { message: "Request failed" } })
+    .mockResolvedValueOnce(profilePreference("fifth-business-day"));
   store().setActiveUserId("account-a");
-  expect(store().spendingPeriod).toBe("calendar-month");
+  expect(store().spendingPeriod).toBeNull();
 
-  localStorage.setItem(accountB, "last-business-day");
-  jest.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
-    throw new DOMException("Blocked", "SecurityError");
-  });
-  store().setActiveUserId("account-b");
-  expect(store().spendingPeriod).toBe("calendar-month");
+  await store().loadSpendingPeriod("account-a");
+  expect(store().loadStatus.spendingPeriod).toBe("error");
+  expect(store().spendingPeriod).toBeNull();
+
+  await store().loadSpendingPeriod("account-a");
+  expect(store().loadStatus.spendingPeriod).toBe("error");
+
+  await store().loadSpendingPeriod("account-a");
+  expect(store().loadStatus.spendingPeriod).toBe("ready");
+  expect(store().spendingPeriod).toBe("fifth-business-day");
 });
 
-it("preserves the active preference after a failed write or a stale account request", () => {
-  localStorage.setItem(accountA, "fifth-business-day");
+it("preserves the preference after a failed write and ignores old saves on account changes", async () => {
+  const query = profileQuery();
+  query.single
+    .mockResolvedValueOnce(profilePreference("fifth-business-day"))
+    .mockResolvedValueOnce({ data: null, error: null });
   store().setActiveUserId("account-a");
-  expect(store().saveSpendingPeriod("account-b", "last-business-day")).toBe(
-    false
-  );
-  expect(localStorage.getItem(accountB)).toBeNull();
-
-  jest.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
-    throw new DOMException("Full", "QuotaExceededError");
-  });
-  expect(store().saveSpendingPeriod("account-a", "last-business-day")).toBe(
-    false
-  );
+  await store().loadSpendingPeriod("account-a");
+  await expect(
+    store().saveSpendingPeriod("account-b", "last-business-day")
+  ).resolves.toBe(false);
+  expect(query.update).not.toHaveBeenCalled();
+  await expect(
+    store().saveSpendingPeriod("account-a", "last-business-day")
+  ).resolves.toBe(false);
   expect(store().spendingPeriod).toBe("fifth-business-day");
-  expect(localStorage.getItem(accountA)).toBe("fifth-business-day");
+  expect(store().isSavingSpendingPeriod).toBe(false);
+
+  let finishSave = () => {};
+  query.single.mockReturnValueOnce(
+    new Promise((resolve) => {
+      finishSave = () => resolve(profilePreference("last-business-day"));
+    })
+  );
+  const save = store().saveSpendingPeriod("account-a", "last-business-day");
+  expect(store().isSavingSpendingPeriod).toBe(true);
+  await expect(
+    store().saveSpendingPeriod("account-a", "calendar-month")
+  ).resolves.toBe(false);
+  expect(query.update).toHaveBeenCalledTimes(2);
+
+  store().setActiveUserId("account-b");
+  store().setActiveUserId("account-a");
+  finishSave();
+  await expect(save).resolves.toBe(false);
+  expect(store().spendingPeriod).toBeNull();
+  expect(store().isSavingSpendingPeriod).toBe(false);
 });
 
 it("deduplicates an in-flight load, tracks independent failures and allows a retry", async () => {
@@ -99,6 +157,7 @@ it("deduplicates an in-flight load, tracks independent failures and allows a ret
     expenses: "error",
     salary: "ready",
     categories: "idle",
+    spendingPeriod: "idle",
   });
   expect(store().isLoading).toBe(false);
 

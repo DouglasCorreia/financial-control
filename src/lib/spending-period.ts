@@ -8,8 +8,6 @@ export const spendingPeriodSchema = z.enum([
 
 export type SpendingPeriodOption = z.infer<typeof spendingPeriodSchema>;
 
-export const defaultSpendingPeriod: SpendingPeriodOption = "calendar-month";
-
 type SpendingPeriod = {
   start: string;
   endExclusive: string;

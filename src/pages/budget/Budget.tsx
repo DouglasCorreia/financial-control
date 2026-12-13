@@ -42,14 +42,21 @@ const spendingPeriodLabels: Record<SpendingPeriodOption, string> = {
 function SpendingPeriodSettings({ userId }: { userId: string }) {
   const { notify } = useToast();
   const savedOption = useFinancialStore((state) => state.spendingPeriod);
+  const loadStatus = useFinancialStore(
+    (state) => state.loadStatus.spendingPeriod
+  );
+  const loadSpendingPeriod = useFinancialStore(
+    (state) => state.loadSpendingPeriod
+  );
   const saveSpendingPeriod = useFinancialStore(
     (state) => state.saveSpendingPeriod
   );
+  const isSaving = useFinancialStore((state) => state.isSavingSpendingPeriod);
   const [draft, setDraft] = useState<SpendingPeriodOption | null>(null);
   const selectedOption = draft ?? savedOption;
   const hasChange = selectedOption !== savedOption;
   const today = useLocalDate();
-  const period = getSpendingPeriod(selectedOption, today);
+  const period = selectedOption && getSpendingPeriod(selectedOption, today);
 
   const changePeriod = (value: string) => {
     const result = spendingPeriodSchema.safeParse(value);
@@ -58,14 +65,14 @@ function SpendingPeriodSettings({ userId }: { userId: string }) {
     setDraft(result.data === savedOption ? null : result.data);
   };
 
-  const submitPeriod = (event: FormEvent<HTMLFormElement>) => {
+  const submitPeriod = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!hasChange) return;
+    if (!hasChange || !selectedOption || isSaving) return;
 
-    if (!saveSpendingPeriod(userId, selectedOption)) {
+    if (!(await saveSpendingPeriod(userId, selectedOption))) {
       notify(
         "error",
-        "Não foi possível salvar o período neste navegador. Tente novamente."
+        "Não foi possível salvar o período de gastos. Tente novamente."
       );
       return;
     }
@@ -84,49 +91,69 @@ function SpendingPeriodSettings({ userId }: { userId: string }) {
         <CardTitle id="spending-period-title">Período de gastos</CardTitle>
         <CardDescription>
           Escolha quando começa o período usado na visão geral. A opção é salva
-          neste navegador.
+          na sua conta.
         </CardDescription>
       </CardHeader>
       <CardContent>
-        <form className="space-y-3" onSubmit={submitPeriod}>
-          <div className="space-y-2">
-            <Label htmlFor="spending-period">Início do período</Label>
-            <select
-              id="spending-period"
-              className="h-9 w-full rounded-2xl border border-input bg-background px-3 text-sm focus-visible:outline-2 focus-visible:outline-ring"
-              value={selectedOption}
-              onChange={(event) => changePeriod(event.target.value)}
-              aria-describedby="spending-period-help"
-            >
-              {spendingPeriodSchema.options.map((value) => (
-                <option key={value} value={value}>
-                  {spendingPeriodLabels[value]}
-                </option>
-              ))}
-            </select>
-            <p
-              id="spending-period-help"
-              className="text-sm text-muted-foreground"
-            >
-              A contagem de dias úteis inclui feriados de segunda a sexta.
+        {loadStatus === "error" ? (
+          <div className="space-y-3">
+            <p className="text-sm text-destructive">
+              O período de gastos está indisponível.
             </p>
-          </div>
-          <InfoNote aria-live="polite" aria-atomic="true">
-            {hasChange ? "Prévia do período" : "Período atual"}{" "}
-            <strong className="font-semibold">
-              {formatSpendingPeriod(period)}
-            </strong>
-          </InfoNote>
-          <div className="flex justify-end">
             <Button
-              className="btn-ok-w-max"
-              type="submit"
-              disabled={!hasChange}
+              type="button"
+              variant="outline"
+              onClick={() => void loadSpendingPeriod(userId)}
             >
-              Salvar
+              Tentar novamente
             </Button>
           </div>
-        </form>
+        ) : loadStatus === "ready" && period ? (
+          <form className="space-y-3" onSubmit={submitPeriod}>
+            <div className="space-y-2">
+              <Label htmlFor="spending-period">Início do período</Label>
+              <select
+                id="spending-period"
+                className="h-9 w-full rounded-2xl border border-input bg-background px-3 text-sm focus-visible:outline-2 focus-visible:outline-ring"
+                value={selectedOption ?? ""}
+                disabled={isSaving}
+                onChange={(event) => changePeriod(event.target.value)}
+                aria-describedby="spending-period-help"
+              >
+                {spendingPeriodSchema.options.map((value) => (
+                  <option key={value} value={value}>
+                    {spendingPeriodLabels[value]}
+                  </option>
+                ))}
+              </select>
+              <p
+                id="spending-period-help"
+                className="text-sm text-muted-foreground"
+              >
+                A contagem de dias úteis inclui feriados de segunda a sexta.
+              </p>
+            </div>
+            <InfoNote aria-live="polite" aria-atomic="true">
+              {hasChange ? "Prévia do período" : "Período atual"}{" "}
+              <strong className="font-semibold">
+                {formatSpendingPeriod(period)}
+              </strong>
+            </InfoNote>
+            <div className="flex justify-end">
+              <Button
+                className="btn-ok-w-max"
+                type="submit"
+                disabled={!hasChange || isSaving}
+              >
+                {isSaving ? "Salvando..." : "Salvar"}
+              </Button>
+            </div>
+          </form>
+        ) : (
+          <p role="status" className="text-sm text-muted-foreground">
+            Carregando período de gastos...
+          </p>
+        )}
       </CardContent>
     </Card>
   );

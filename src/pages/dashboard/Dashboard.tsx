@@ -61,18 +61,25 @@ export default function Dashboard() {
   const loadSalary = useFinancialStore((state) => state.loadSalary);
   const loadCategories = useFinancialStore((state) => state.loadCategories);
   const loadExpenses = useFinancialStore((state) => state.loadExpenses);
+  const loadSpendingPeriod = useFinancialStore(
+    (state) => state.loadSpendingPeriod
+  );
   const loadStatus = useFinancialStore((state) => state.loadStatus);
-  const salaryUnavailable = loadStatus.salary === "error";
-  const expensesUnavailable = loadStatus.expenses === "error";
-  const balanceUnavailable = salaryUnavailable || expensesUnavailable;
-  const categoryTotalsUnavailable =
-    loadStatus.categories === "error" || expensesUnavailable;
   const [showAllCategories, setShowAllCategories] = useState(false);
 
   const currentDate = useLocalDate();
   const currentYear = currentDate.getFullYear();
-  const period = getSpendingPeriod(spendingPeriod, currentDate);
-  const { start, endExclusive } = period;
+  const period = useMemo(
+    () => spendingPeriod && getSpendingPeriod(spendingPeriod, currentDate),
+    [spendingPeriod, currentDate]
+  );
+  const salaryUnavailable = loadStatus.salary === "error";
+  const expensesUnavailable = loadStatus.expenses === "error";
+  const periodUnavailable = loadStatus.spendingPeriod === "error" || !period;
+  const periodExpensesUnavailable = expensesUnavailable || periodUnavailable;
+  const balanceUnavailable = salaryUnavailable || periodExpensesUnavailable;
+  const categoryTotalsUnavailable =
+    loadStatus.categories === "error" || periodExpensesUnavailable;
 
   useEffect(() => {
     if (!userId) return;
@@ -86,14 +93,15 @@ export default function Dashboard() {
 
   const salaryValue = Number(salary?.valor ?? 0);
 
-  const periodExpenses = useMemo(
-    () =>
-      expenses.filter(
-        (expense) =>
-          expense.data_gasto >= start && expense.data_gasto < endExclusive
-      ),
-    [expenses, start, endExclusive]
-  );
+  const periodExpenses = useMemo(() => {
+    if (!period) return [];
+
+    return expenses.filter(
+      (expense) =>
+        expense.data_gasto >= period.start &&
+        expense.data_gasto < period.endExclusive
+    );
+  }, [expenses, period]);
 
   const totalSpent = useMemo(
     () =>
@@ -166,7 +174,10 @@ export default function Dashboard() {
     return totals;
   }, [expenses, currentYear]);
 
-  if (Object.values(loadStatus).includes("loading")) {
+  if (
+    loadStatus.spendingPeriod === "idle" ||
+    Object.values(loadStatus).includes("loading")
+  ) {
     return <GlobalLoading />;
   }
 
@@ -178,7 +189,23 @@ export default function Dashboard() {
     <section className="w-full max-w-7xl space-y-6">
       <PageHeader
         title="Visão geral"
-        description={`Período de gastos de ${formatSpendingPeriod(period)}`}
+        description={
+          !periodUnavailable && period
+            ? `Período de gastos de ${formatSpendingPeriod(period)}`
+            : "Período de gastos indisponível."
+        }
+        actions={
+          loadStatus.spendingPeriod === "error" &&
+          userId && (
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => void loadSpendingPeriod(userId)}
+            >
+              Recarregar período
+            </Button>
+          )
+        }
       />
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -221,7 +248,7 @@ export default function Dashboard() {
             </CardTitle>
           </CardHeader>
           <CardContent className="relative">
-            {expensesUnavailable ? (
+            {periodExpensesUnavailable ? (
               unavailable
             ) : (
               <p className="text-2xl font-bold text-mojo-600">

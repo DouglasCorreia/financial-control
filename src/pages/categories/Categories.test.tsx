@@ -33,7 +33,12 @@ describe("Categories table", () => {
     createCategory: jest.fn(),
     updateCategory: jest.fn(),
     deleteCategory: jest.fn().mockResolvedValue(true),
-    loadStatus: { salary: "idle", categories: "ready", expenses: "idle" },
+    loadStatus: {
+      salary: "idle",
+      categories: "ready",
+      expenses: "idle",
+      spendingPeriod: "idle",
+    },
   };
 
   beforeAll(() =>

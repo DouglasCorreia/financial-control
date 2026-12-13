@@ -1,8 +1,5 @@
 import { create } from "zustand";
-import {
-  defaultSpendingPeriod,
-  spendingPeriodSchema,
-} from "@/lib/spending-period";
+import { spendingPeriodSchema } from "@/lib/spending-period";
 import { supabase } from "@/services/supabase";
 import type { ExpenseInput, FinancialResource, FinancialStore } from "@/types";
 
@@ -14,23 +11,8 @@ const initialLoadStatus: FinancialStore["loadStatus"] = {
   salary: "idle",
   categories: "idle",
   expenses: "idle",
+  spendingPeriod: "idle",
 };
-
-const spendingPeriodKey = (userId: string) =>
-  `financial-control-spending-period:${userId}`;
-
-function loadSpendingPeriod(userId: string | null) {
-  if (!userId) return defaultSpendingPeriod;
-
-  try {
-    const result = spendingPeriodSchema.safeParse(
-      localStorage.getItem(spendingPeriodKey(userId))
-    );
-    return result.success ? result.data : defaultSpendingPeriod;
-  } catch {
-    return defaultSpendingPeriod;
-  }
-}
 
 function load<K extends FinancialResource>(
   userId: string,
@@ -92,7 +74,8 @@ export const useFinancialStore = create<FinancialStore>((set, get) => ({
     isSavingSalary = false;
     set((state) => ({
       accountVersion: state.accountVersion + 1,
-      spendingPeriod: loadSpendingPeriod(userId),
+      spendingPeriod: null,
+      isSavingSpendingPeriod: false,
       salary: null,
       categories: [],
       expenses: [],
@@ -102,19 +85,67 @@ export const useFinancialStore = create<FinancialStore>((set, get) => ({
     }));
   },
   accountVersion: 0,
-  spendingPeriod: defaultSpendingPeriod,
+  spendingPeriod: null,
+  isSavingSpendingPeriod: false,
 
-  saveSpendingPeriod: (userId, option) => {
-    if (activeAccount.userId !== userId) return false;
+  loadSpendingPeriod: (userId) => {
+    if (get().isSavingSpendingPeriod) return Promise.resolve();
 
-    try {
-      localStorage.setItem(spendingPeriodKey(userId), option);
-    } catch {
+    return load(
+      userId,
+      "spendingPeriod",
+      async () => {
+        const { data, error } = await supabase
+          .from("profiles")
+          .select("spending_period")
+          .eq("id", userId)
+          .single();
+
+        if (error) return { data: null, error };
+        return {
+          data: spendingPeriodSchema.parse(data?.spending_period),
+          error: null,
+        };
+      },
+      null
+    );
+  },
+
+  saveSpendingPeriod: async (userId, option) => {
+    const account = activeAccount;
+    const { isSavingSpendingPeriod, loadStatus } = get();
+    if (
+      account.userId !== userId ||
+      isSavingSpendingPeriod ||
+      loadStatus.spendingPeriod !== "ready"
+    ) {
       return false;
     }
 
-    set({ spendingPeriod: option });
-    return true;
+    set({ isSavingSpendingPeriod: true });
+    try {
+      const { data, error } = await supabase
+        .from("profiles")
+        .update({ spending_period: option })
+        .eq("id", userId)
+        .select("spending_period")
+        .single();
+
+      if (
+        activeAccount !== account ||
+        error ||
+        data?.spending_period !== option
+      ) {
+        return false;
+      }
+
+      set({ spendingPeriod: option });
+      return true;
+    } catch {
+      return false;
+    } finally {
+      if (activeAccount === account) set({ isSavingSpendingPeriod: false });
+    }
   },
 
   salary: null,

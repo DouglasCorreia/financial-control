@@ -1,4 +1,4 @@
-import { useLayoutEffect } from "react";
+import { useEffect, useLayoutEffect } from "react";
 import { Outlet } from "react-router-dom";
 
 import AppHeader from "@/components/layout/header/AppHeader";
@@ -12,8 +12,14 @@ const loadErrors: Record<FinancialResource, string> = {
   salary: "Não foi possível carregar o salário.",
   categories: "Não foi possível carregar as categorias.",
   expenses: "Não foi possível carregar as despesas.",
+  spendingPeriod: "Não foi possível carregar o período de gastos.",
 };
-const resources: FinancialResource[] = ["salary", "categories", "expenses"];
+const resources: FinancialResource[] = [
+  "salary",
+  "categories",
+  "expenses",
+  "spendingPeriod",
+];
 
 function FinancialLoadNotices() {
   const { notify } = useToast();
@@ -39,6 +45,13 @@ function FinancialLoadNotices() {
 export default function AppLayout() {
   const userId = useAuthStore((state) => state.user?.id);
   const accountVersion = useFinancialStore((state) => state.accountVersion);
+  const loadSpendingPeriod = useFinancialStore(
+    (state) => state.loadSpendingPeriod
+  );
+
+  useEffect(() => {
+    if (userId) void loadSpendingPeriod(userId);
+  }, [userId, accountVersion, loadSpendingPeriod]);
 
   return (
     <ToastProvider

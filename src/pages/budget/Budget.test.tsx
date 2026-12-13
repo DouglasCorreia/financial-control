@@ -4,18 +4,22 @@ import { ToastProvider } from "@/components/ui/toast";
 import Dashboard from "@/pages/dashboard/Dashboard";
 import ExpenseDialog from "@/pages/expenses/components/ExpenseDialog";
 import { useFinancialStore } from "@/stores/useFinancialStore";
+import AppLayout from "@/layouts/AppLayout";
 import type { Expense } from "@/types";
 import Budget from "./Budget";
 
-jest.mock("@/services/supabase", () => ({ supabase: {} }));
+jest.mock("@/services/supabase", () => ({ supabase: { from: jest.fn() } }));
+jest.mock("@/components/layout/header/AppHeader", () => () => null);
 jest.mock("@/stores/useAuthStore", () => {
   const state = { user: { id: "test-user" } };
   return {
-    useAuthStore: (selector: (value: typeof state) => unknown) =>
-      selector(state),
+    useAuthStore: Object.assign(
+      (selector: (value: typeof state) => unknown) => selector(state),
+      { getState: () => state }
+    ),
   };
 });
-jest.mock("react-router-dom", () => ({ Link: () => null }));
+jest.mock("react-router-dom", () => ({ Link: () => null, Outlet: jest.fn() }));
 jest.mock("recharts", () => ({
   BarChart: ({ data }: { data: unknown }) => (
     <output data-chart="annual">{JSON.stringify(data)}</output>
@@ -30,7 +34,22 @@ jest.mock("recharts", () => ({
 }));
 
 const store = useFinancialStore.getState;
-const preferenceKey = "financial-control-spending-period:test-user";
+const { supabase } = jest.requireMock<{ supabase: { from: jest.Mock } }>(
+  "@/services/supabase"
+);
+const { Outlet } = jest.requireMock<{ Outlet: jest.Mock }>("react-router-dom");
+
+function profileQuery() {
+  const query = {
+    update: jest.fn().mockReturnThis(),
+    select: jest.fn().mockReturnThis(),
+    eq: jest.fn().mockReturnThis(),
+    single: jest.fn(),
+  };
+  supabase.from.mockReturnValue(query);
+  return query;
+}
+
 const currency = new Intl.NumberFormat("pt-BR", {
   style: "currency",
   currency: "BRL",
@@ -59,8 +78,13 @@ describe("spending period in the financial pages", () => {
   beforeEach(() => {
     jest.useFakeTimers();
     jest.setSystemTime(new Date(2026, 11, 6, 23, 59));
-    localStorage.clear();
+    supabase.from.mockReset();
+    Outlet.mockReset();
     store().setActiveUserId("test-user");
+    useFinancialStore.setState({
+      spendingPeriod: "calendar-month",
+      loadStatus: { ...store().loadStatus, spendingPeriod: "ready" },
+    });
     jest.spyOn(store(), "loadSalary").mockResolvedValue(undefined);
     jest.spyOn(store(), "loadCategories").mockResolvedValue(undefined);
     jest.spyOn(store(), "loadExpenses").mockResolvedValue(undefined);
@@ -166,11 +190,44 @@ describe("spending period in the financial pages", () => {
     ).toBeNull();
   });
 
-  it("applies the saved option without a salary and updates the dashboard at midnight", () => {
+  it("loads the profile preference when entering an authenticated page", async () => {
+    const query = profileQuery();
+    query.single.mockResolvedValue({
+      data: { spending_period: "last-business-day" },
+      error: null,
+    });
+    useFinancialStore.setState({
+      spendingPeriod: null,
+      loadStatus: { ...store().loadStatus, spendingPeriod: "idle" },
+    });
+    Outlet.mockReturnValue(<Budget />);
+
+    await act(async () => root.render(<AppLayout />));
+
+    expect(supabase.from).toHaveBeenCalledWith("profiles");
+    expect(query.eq).toHaveBeenCalledWith("id", "test-user");
+    expect(
+      container.querySelector<HTMLSelectElement>("#spending-period")?.value
+    ).toBe("last-business-day");
+    expect(getSavePeriodButton().disabled).toBe(true);
+  });
+
+  it("applies the saved option without a salary and updates the dashboard at midnight", async () => {
+    const query = profileQuery();
+    let confirmSave = () => {};
+    query.single.mockReturnValue(
+      new Promise((resolve) => {
+        confirmSave = () =>
+          resolve({
+            data: { spending_period: "fifth-business-day" },
+            error: null,
+          });
+      })
+    );
     renderBudget();
     expect(getSavePeriodButton().disabled).toBe(true);
     expect(chooseFifthBusinessDay().value).toBe("fifth-business-day");
-    expect(localStorage.getItem(preferenceKey)).toBeNull();
+    expect(query.update).not.toHaveBeenCalled();
     expect(store().spendingPeriod).toBe("calendar-month");
     const periodNote = container.querySelector('[role="note"]');
     expect(periodNote?.getAttribute("aria-live")).toBe("polite");
@@ -179,7 +236,14 @@ describe("spending period in the financial pages", () => {
     );
 
     act(() => getSavePeriodButton().click());
-    expect(localStorage.getItem(preferenceKey)).toBe("fifth-business-day");
+    expect(getSavePeriodButton().disabled).toBe(true);
+    expect(store().spendingPeriod).toBe("calendar-month");
+    expect(notifications()?.querySelector('[data-type="success"]')).toBeNull();
+    await act(async () => confirmSave());
+    expect(query.update).toHaveBeenCalledWith({
+      spending_period: "fifth-business-day",
+    });
+    expect(store().spendingPeriod).toBe("fifth-business-day");
     expect(periodNote?.textContent).toBe(
       "Período atual 06/11/2026 a 06/12/2026"
     );
@@ -238,26 +302,29 @@ describe("spending period in the financial pages", () => {
     expectDashboard("07/12/2026 a 06/01/2027", 120, 380);
   });
 
-  it("keeps the saved period and allows a retry after a failed save", () => {
-    const storageWrite = jest
-      .spyOn(Storage.prototype, "setItem")
-      .mockImplementation(() => {
-        throw new DOMException("Full", "QuotaExceededError");
+  it("keeps the saved period and allows a retry after a failed save", async () => {
+    const query = profileQuery();
+    query.single
+      .mockResolvedValueOnce({
+        data: null,
+        error: { message: "Request failed" },
+      })
+      .mockResolvedValueOnce({
+        data: { spending_period: "fifth-business-day" },
+        error: null,
       });
     renderBudget();
 
     const select = chooseFifthBusinessDay();
-    act(() => getSavePeriodButton().click());
+    await act(async () => getSavePeriodButton().click());
     expect(
       notifications()?.querySelector('[data-type="error"]')?.textContent
     ).toContain("Não foi possível salvar");
     expect(store().spendingPeriod).toBe("calendar-month");
-    expect(localStorage.getItem(preferenceKey)).toBeNull();
     expect(select.value).toBe("fifth-business-day");
 
-    storageWrite.mockRestore();
-    act(() => getSavePeriodButton().click());
-    expect(localStorage.getItem(preferenceKey)).toBe("fifth-business-day");
+    await act(async () => getSavePeriodButton().click());
+    expect(store().spendingPeriod).toBe("fifth-business-day");
     expect(
       notifications()?.querySelector('[data-type="success"]')?.textContent
     ).toContain("Período salvo.");
@@ -305,7 +372,12 @@ describe("spending period in the financial pages", () => {
 
   it("shows unavailable dashboard data without presenting failed values as zero", () => {
     useFinancialStore.setState({
-      loadStatus: { salary: "ready", categories: "ready", expenses: "error" },
+      loadStatus: {
+        ...store().loadStatus,
+        salary: "ready",
+        categories: "ready",
+        expenses: "error",
+      },
       salary: {
         id: "salary",
         user_id: "test-user",
@@ -323,8 +395,38 @@ describe("spending period in the financial pages", () => {
     expect(container.querySelector('[data-chart="annual"]')).toBeNull();
   });
 
+  it("keeps cycle totals unavailable when the period fails to load and restores them on retry", async () => {
+    const query = profileQuery();
+    query.single.mockResolvedValue({
+      data: { spending_period: "fifth-business-day" },
+      error: null,
+    });
+    useFinancialStore.setState({
+      spendingPeriod: null,
+      loadStatus: { ...store().loadStatus, spendingPeriod: "error" },
+      expenses: [expense("2026-11-06", 20), expense("2026-12-04", 30)],
+    });
+    act(() => root.render(<Dashboard />));
+
+    expect(container.querySelector("header")?.textContent).toContain(
+      "Período de gastos indisponível."
+    );
+    expect(container.querySelector("#category-expenses-list")).toBeNull();
+    expect(container.querySelector('[data-chart="pie"]')).toBeNull();
+    expect(container.querySelector('[data-chart="annual"]')).not.toBeNull();
+
+    const retry = container.querySelector<HTMLButtonElement>("header button");
+    await act(async () => retry?.click());
+    expect(container.querySelector("header")?.textContent).toContain(
+      "06/11/2026 a 06/12/2026"
+    );
+    expect(
+      container.querySelector("#category-expenses-list")?.textContent
+    ).toContain(currency.format(50));
+  });
+
   it("uses the new cycle when the local day changes during mounting", () => {
-    store().saveSpendingPeriod("test-user", "fifth-business-day");
+    useFinancialStore.setState({ spendingPeriod: "fifth-business-day" });
     jest.setSystemTime(new Date(2026, 11, 6, 23, 59, 59, 999));
 
     function AdvanceClockOnMount() {
