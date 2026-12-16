@@ -1,6 +1,7 @@
-import { useEffect } from "react";
+import { useEffect, type ComponentProps } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
+import { ChevronDown } from "lucide-react";
 import { NumericFormat } from "react-number-format";
 
 import { toLocalDateKey } from "@/lib/spending-period";
@@ -44,6 +45,23 @@ const getDefaultValues = (expense?: Expense | null): ExpenseFormData => ({
     (expense?.status_pagamento as ExpenseFormData["status_pagamento"]) ??
     "a_pagar",
 });
+
+function ExpenseSelect({ children, ...props }: ComponentProps<"select">) {
+  return (
+    <div className="relative">
+      <select
+        {...props}
+        className="block h-9 w-full appearance-none rounded-2xl border border-input bg-background ps-3 pe-9 text-sm forced-colors:appearance-auto forced-colors:pe-3"
+      >
+        {children}
+      </select>
+      <ChevronDown
+        aria-hidden="true"
+        className="pointer-events-none absolute end-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground forced-colors:hidden"
+      />
+    </div>
+  );
+}
 
 export default function ExpenseDialog({
   open,
@@ -114,9 +132,8 @@ export default function ExpenseDialog({
 
           <div className="space-y-2">
             <Label htmlFor="expense-category">* Categoria</Label>
-            <select
+            <ExpenseSelect
               id="expense-category"
-              className="h-9 w-full rounded-2xl border border-input bg-background px-3 text-sm"
               {...form.register("categoria_id")}
             >
               <option value="">Selecione uma categoria</option>
@@ -125,7 +142,7 @@ export default function ExpenseDialog({
                   {category.nome}
                 </option>
               ))}
-            </select>
+            </ExpenseSelect>
             {form.formState.errors.categoria_id && (
               <p className="text-sm text-destructive">
                 {form.formState.errors.categoria_id.message}
@@ -185,9 +202,8 @@ export default function ExpenseDialog({
 
             <div className="col-span-2 space-y-2 sm:col-span-1">
               <Label htmlFor="expense-status">Status</Label>
-              <select
+              <ExpenseSelect
                 id="expense-status"
-                className="h-9 w-full rounded-2xl border border-input bg-background px-3 text-sm"
                 {...form.register("status_pagamento")}
               >
                 {paymentStatuses.map((status) => (
@@ -195,7 +211,7 @@ export default function ExpenseDialog({
                     {status.label}
                   </option>
                 ))}
-              </select>
+              </ExpenseSelect>
             </div>
           </div>
 

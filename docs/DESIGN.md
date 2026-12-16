@@ -132,10 +132,12 @@ Os controles usam cantos moderadamente arredondados: botões em torno de 8px, ra
 
 - **Button:** use o componente compartilhado e suas variantes `default`, `outline`, `secondary`, `ghost`, `destructive` e `link`. Os estilos devem manter estados de foco e desabilitado.
 - Alinhe os botões de salvar à direita dos formulários de perfil, senha, salário e período de gastos.
+- Na tela de perfil, exiba “Salvando...” no botão do formulário em execução e restaure “Salvar” ao concluir a solicitação.
 - **Card:** use `Card`, `CardHeader`, `CardContent` e `CardFooter`; cartões padrão têm espaçamento interno de 16px, fundo semântico e anel sutil.
 - Use `InfoNote` para informações que merecem destaque. O componente combina ícone, borda e fundo suave da paleta Lochmara, com texto do tema em modo claro e escuro. [Componente `InfoNote`](../src/components/ui/info-note.tsx)
 - **Toast:** preencha o fundo com verde para sucesso, vermelho para erro e amarelo escuro para atenção. Use branco no texto, no ícone de status e no botão de fechar. Posicione as notificações acima dos diálogos, no canto inferior direito em telas amplas e com margens laterais em telas estreitas. Use `F6` para acessar as notificações pelo teclado. A duração é de cinco segundos para sucesso e oito para falha ou aviso, com pausa durante a interação.
 - **Input:** use o campo compartilhado com borda semântica, foco visível e rótulo/mensagem de validação associados.
+- Nos campos Categoria e Status do modal de despesas, mantenha a seleção nativa e alinhe a seta decorativa a 12px da borda. Em modo de cores forçadas, use a seta do navegador.
 - **Payment status:** exiba os nomes localizados “A pagar”, “Pago” e “Atrasado”, além da associação amarelo, verde e vermelho.
 - **Financial data:** formate valores em BRL e datas em pt-BR. Categorias preservam sua cor configurada pelo usuário, com fallback apenas quando não há cor definida.
 - **Tags de categoria:** nas tabelas de categorias e despesas, use a cor configurada no texto e em um fundo suave. Categorias sem cor e despesas sem categoria usam uma tag neutra.

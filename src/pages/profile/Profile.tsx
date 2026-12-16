@@ -51,7 +51,10 @@ export default function Profile() {
   const setProfile = useAuthStore((state) => state.setProfile);
   const isLoading = useAuthStore((state) => state.isLoading);
 
-  const [isActionLoading, setIsActionLoading] = useState(false);
+  const [savingForm, setSavingForm] = useState<"name" | "password" | null>(
+    null
+  );
+  const isSaveDisabled = isLoading || savingForm !== null;
 
   const nameForm = useForm<NameFormData>({
     resolver: zodResolver(nameSchema),
@@ -71,9 +74,9 @@ export default function Profile() {
   }, [profile, nameForm]);
 
   const updateName = async (data: NameFormData) => {
-    if (!user || isActionLoading) return;
+    if (!user || savingForm !== null) return;
 
-    setIsActionLoading(true);
+    setSavingForm("name");
 
     try {
       const { data: updatedProfile, error } = await supabase
@@ -91,14 +94,14 @@ export default function Profile() {
     } catch {
       notify("error", "Não foi possível atualizar o nome. Tente novamente.");
     } finally {
-      setIsActionLoading(false);
+      setSavingForm(null);
     }
   };
 
   const updatePassword = async (data: PasswordFormData) => {
-    if (!user || isActionLoading) return;
+    if (!user || savingForm !== null) return;
 
-    setIsActionLoading(true);
+    setSavingForm("password");
 
     try {
       const { error } = await supabase.auth.updateUser({
@@ -113,7 +116,7 @@ export default function Profile() {
     } catch {
       notify("error", "Não foi possível atualizar a senha. Tente novamente.");
     } finally {
-      setIsActionLoading(false);
+      setSavingForm(null);
     }
   };
 
@@ -151,9 +154,9 @@ export default function Profile() {
               <Button
                 className="btn-ok-w-max"
                 type="submit"
-                disabled={isLoading || isActionLoading}
+                disabled={isSaveDisabled}
               >
-                {isLoading || isActionLoading ? "Salvando..." : "Salvar"}
+                {savingForm === "name" ? "Salvando..." : "Salvar"}
               </Button>
             </div>
           </form>
@@ -210,9 +213,9 @@ export default function Profile() {
               <Button
                 className="btn-ok-w-max"
                 type="submit"
-                disabled={isLoading || isActionLoading}
+                disabled={isSaveDisabled}
               >
-                {isActionLoading ? "Atualizando..." : "Salvar"}
+                {savingForm === "password" ? "Salvando..." : "Salvar"}
               </Button>
             </div>
           </form>

@@ -56,7 +56,7 @@ export default function HeaderMenu() {
                 className="block cursor-pointer p-2 rounded-md"
                 to="/categories"
               >
-                Categoria das despesas
+                Categorias
               </Link>
             </li>
             <li>
@@ -83,7 +83,7 @@ export default function HeaderMenu() {
                 className="block cursor-pointer p-2 rounded-md"
                 to="/profile"
               >
-                Editar perfil
+                Configurações
               </Link>
             </li>
             <li>

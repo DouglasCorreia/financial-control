@@ -9,7 +9,7 @@ O público é formado por pessoas que desejam acompanhar suas próprias finança
 ## Funcionalidades existentes
 
 - Autenticação: cadastro, login, logout e rotas privadas.
-- Perfil: atualização do nome e alteração de senha.
+- Em Configurações, é possível atualizar o nome e alterar a senha do perfil.
 - Salário e período de gastos: edição do valor mensal e escolha do início do ciclo de acompanhamento.
 - Categorias: listagem em tabela, criação, edição e exclusão, com nome e cor configurável.
 - Despesas: criação, edição, exclusão individual e em lote, associação com categorias, filtros, ordenação, seleção e paginação.
