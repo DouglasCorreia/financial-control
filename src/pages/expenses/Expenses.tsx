@@ -10,6 +10,7 @@ import type { ExpenseFormData } from "@/pages/expenses/expense.schema";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { NativeSelect } from "@/components/ui/native-select";
 import { Card, CardContent } from "@/components/ui/card";
 import {
   DataTable,
@@ -52,6 +53,9 @@ const paymentStatusStyles: Record<
 };
 
 const ITEMS_PER_PAGE = 30;
+const columnFilterInputClassName =
+  "h-9 rounded-2xl bg-background px-3 text-sm dark:bg-background";
+
 const EMPTY_COLUMN_FILTERS: ExpenseColumnFilters = {
   name: "",
   dateFrom: "",
@@ -395,6 +399,7 @@ export default function Expenses() {
         <Label className="flex-col items-start">
           Nome contém
           <Input
+            className={columnFilterInputClassName}
             aria-label="Filtrar nome"
             value={columnFilters.name}
             onChange={(event) =>
@@ -428,11 +433,10 @@ export default function Expenses() {
           setSelectedPaymentStatus("all");
           setCurrentPage(1);
         },
-        <Label className="flex-col items-start">
+        <Label className="flex-col items-stretch">
           Status do pagamento
-          <select
+          <NativeSelect
             aria-label="Filtrar status"
-            className="h-9 w-full rounded-lg border border-input bg-background px-2 text-sm"
             value={selectedPaymentStatus}
             onChange={(event) => {
               setSelectedPaymentStatus(event.target.value);
@@ -445,7 +449,7 @@ export default function Expenses() {
                 {status.label}
               </option>
             ))}
-          </select>
+          </NativeSelect>
         </Label>
       ),
     },
@@ -463,6 +467,7 @@ export default function Expenses() {
             Data inicial
             <Input
               type="date"
+              className={columnFilterInputClassName}
               aria-label="Data inicial"
               value={columnFilters.dateFrom}
               onChange={(event) =>
@@ -476,6 +481,7 @@ export default function Expenses() {
             Data final
             <Input
               type="date"
+              className={columnFilterInputClassName}
               aria-label="Data final"
               value={columnFilters.dateTo}
               onChange={(event) =>
@@ -508,11 +514,10 @@ export default function Expenses() {
         "categoria_id",
         selectedCategoryId !== "all",
         () => handleCategoryFilterChange("all"),
-        <Label className="flex-col items-start">
+        <Label className="flex-col items-stretch">
           Categoria
-          <select
+          <NativeSelect
             aria-label="Filtrar categoria"
-            className="h-9 w-full rounded-lg border border-input bg-background px-2 text-sm"
             value={selectedCategoryId}
             onChange={(event) => handleCategoryFilterChange(event.target.value)}
           >
@@ -523,7 +528,7 @@ export default function Expenses() {
                 {category.nome}
               </option>
             ))}
-          </select>
+          </NativeSelect>
         </Label>
       ),
     },
@@ -542,6 +547,7 @@ export default function Expenses() {
             Valor mínimo (R$)
             <Input
               type="number"
+              className={columnFilterInputClassName}
               min="0"
               step="0.01"
               inputMode="decimal"
@@ -558,6 +564,7 @@ export default function Expenses() {
             Valor máximo (R$)
             <Input
               type="number"
+              className={columnFilterInputClassName}
               min="0"
               step="0.01"
               inputMode="decimal"

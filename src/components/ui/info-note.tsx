@@ -21,7 +21,9 @@ export function InfoNote({
         aria-hidden="true"
         className="mt-0.5 size-4 shrink-0 text-lochmara-500"
       />
-      <div className="min-w-0 [overflow-wrap:anywhere]">{children}</div>
+      <div className="min-w-0 [overflow-wrap:anywhere] text-lochmara-500 font-medium">
+        {children}
+      </div>
     </div>
   );
 }

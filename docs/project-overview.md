@@ -14,7 +14,7 @@ O público é formado por pessoas que desejam acompanhar suas próprias finança
 - Categorias: listagem em tabela, criação, edição e exclusão, com nome e cor configurável.
 - Despesas: criação, edição, exclusão individual e em lote, associação com categorias, filtros, ordenação, seleção e paginação.
 - Pagamentos: acompanhamento dos estados `A pagar`, `Pago` e `Atrasado`.
-- Dashboard: resumo de salário, gastos e saldo, com gráficos de despesas por período e categoria.
+- O dashboard reúne o resumo de salário, gastos e saldo, a lista de gastos por categoria e o gráfico de receitas e despesas por mês civil com seleção de ano.
 - Interface: temas claro e escuro, valores em reais e apresentação em português brasileiro.
 
 ## Fluxo principal
@@ -30,7 +30,7 @@ O público é formado por pessoas que desejam acompanhar suas próprias finança
 - O acesso a dados financeiros depende da autenticação e do isolamento por usuário no Supabase, com RLS.
 - Valores de salário e despesas são positivos, conforme os schemas dos formulários.
 - As cores das categorias são configuráveis pelo usuário e devem ser preservadas nas visualizações.
-- O resumo do dashboard usa o período de gastos escolhido na tela de salário. A preferência é salva na conta e pode ser carregada em outros dispositivos. O padrão é o mês civil. O gráfico anual agrupa despesas por mês civil. Consulte as [regras do período de gastos](prd/periodo-de-gastos.md).
+- O resumo do dashboard usa o período de gastos escolhido na tela de salário. A preferência é salva na conta e pode ser carregada em outros dispositivos. O padrão é o mês civil. O gráfico anual agrupa despesas por mês civil e usa o salário cadastrado como referência de receita mensal. Consulte as [regras do período de gastos](prd/periodo-de-gastos.md).
 - A listagem de despesas exibe as categorias como tags. Para consultar a descrição de uma despesa na listagem, abra o formulário pelo ícone de edição.
 - Nos cabeçalhos da listagem de despesas, o ícone de setas abre as opções de ordenação e o funil abre o filtro da coluna.
 - Operações de exclusão usam confirmação; operações em andamento devem manter os bloqueios de interface existentes.

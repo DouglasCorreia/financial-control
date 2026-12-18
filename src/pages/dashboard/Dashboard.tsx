@@ -3,10 +3,7 @@ import {
   Bar,
   BarChart,
   CartesianGrid,
-  Cell,
   Legend,
-  Pie,
-  PieChart,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -22,7 +19,15 @@ import { useAuthStore } from "@/stores/useAuthStore";
 import { useFinancialStore } from "@/stores/useFinancialStore";
 
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { Label } from "@/components/ui/label";
+import { NativeSelect } from "@/components/ui/native-select";
 import GlobalLoading from "@/components/common/GlobalLoading";
 import PageHeader from "@/components/common/PageHeader";
 
@@ -48,7 +53,6 @@ const currencyFormatter = new Intl.NumberFormat("pt-BR", {
 
 const formatCurrency = (value: number) => currencyFormatter.format(value);
 
-const chartColors = ["#16a34a", "#eab308", "#ef4444"];
 const categoryPreviewLimit = 10;
 
 export default function Dashboard() {
@@ -66,6 +70,7 @@ export default function Dashboard() {
   );
   const loadStatus = useFinancialStore((state) => state.loadStatus);
   const [showAllCategories, setShowAllCategories] = useState(false);
+  const [historicalYear, setHistoricalYear] = useState<number | null>(null);
 
   const currentDate = useLocalDate();
   const currentYear = currentDate.getFullYear();
@@ -146,33 +151,40 @@ export default function Dashboard() {
     ? categoryExpenses
     : categoryExpenses.slice(0, categoryPreviewLimit);
 
-  const pieData = useMemo(() => {
-    const available = Math.max(remaining, 0);
-    const exceeded = Math.max(-remaining, 0);
+  const monthlyExpensesByYear = useMemo(() => {
+    const totalsByYear = new Map<number, number[]>();
 
-    return [
-      { name: "Gasto", value: totalSpent },
-      ...(available > 0 ? [{ name: "Disponível", value: available }] : []),
-      ...(exceeded > 0 ? [{ name: "Excedido", value: exceeded }] : []),
-    ];
-  }, [remaining, totalSpent]);
-
-  const monthlyExpenses = useMemo(() => {
-    const totals = Array.from({ length: 12 }, (_, month) => ({
-      month: monthNames[month],
-      currentYear: 0,
-    }));
-
-    expenses.forEach((expense) => {
+    for (const expense of expenses) {
       const date = new Date(`${expense.data_gasto}T00:00:00`);
+      const year = date.getFullYear();
+      if (Number.isNaN(year) || year > currentYear) continue;
 
-      if (date.getFullYear() === currentYear) {
-        totals[date.getMonth()].currentYear += Number(expense.valor);
-      }
-    });
+      const totals =
+        totalsByYear.get(year) ?? Array<number>(monthNames.length).fill(0);
+      totals[date.getMonth()] += Number(expense.valor);
+      totalsByYear.set(year, totals);
+    }
 
-    return totals;
+    return totalsByYear;
   }, [expenses, currentYear]);
+
+  const chartYears = Array.from(
+    new Set([currentYear, ...monthlyExpensesByYear.keys()])
+  ).sort((a, b) => b - a);
+  const chartYear =
+    historicalYear !== null && monthlyExpensesByYear.has(historicalYear)
+      ? historicalYear
+      : currentYear;
+  const monthlyExpenses = monthlyExpensesByYear.get(chartYear);
+  const monthlyTotals = useMemo(
+    () =>
+      monthNames.map((month, index) => ({
+        month,
+        expenses: monthlyExpenses?.[index] ?? 0,
+        revenue: salaryUnavailable ? null : salaryValue,
+      })),
+    [monthlyExpenses, salaryUnavailable, salaryValue]
+  );
 
   if (
     loadStatus.spendingPeriod === "idle" ||
@@ -280,8 +292,8 @@ export default function Dashboard() {
         </Card>
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-2">
-        <Card className="card-full min-w-0 lg:col-span-2">
+      <div className="grid grid-cols-1 gap-6">
+        <Card className="card-full min-w-0">
           <CardHeader>
             <CardTitle id="category-expenses-title">
               Gastos por categoria
@@ -343,51 +355,37 @@ export default function Dashboard() {
           </CardContent>
         </Card>
 
-        <Card className="card-full">
-          <CardHeader>
-            <CardTitle>Salário x gastos</CardTitle>
-          </CardHeader>
-
-          <CardContent>
-            {balanceUnavailable ? (
-              unavailable
-            ) : salaryValue === 0 && totalSpent === 0 ? (
-              <p className="py-20 text-center text-muted-foreground">
-                Cadastre seu salário e suas despesas para visualizar o gráfico.
-              </p>
-            ) : (
-              <div className="h-72">
-                <ResponsiveContainer width="100%" height="100%">
-                  <PieChart>
-                    <Pie
-                      data={pieData}
-                      dataKey="value"
-                      nameKey="name"
-                      innerRadius={70}
-                      outerRadius={100}
-                      paddingAngle={3}
-                    >
-                      {pieData.map((item, index) => (
-                        <Cell
-                          key={item.name}
-                          fill={chartColors[index % chartColors.length]}
-                        />
-                      ))}
-                    </Pie>
-                    <Tooltip
-                      formatter={(value) => formatCurrency(Number(value))}
-                    />
-                    <Legend />
-                  </PieChart>
-                </ResponsiveContainer>
+        <Card className="card-full min-w-0">
+          <CardHeader className="flex flex-col gap-3 sm:flex-row sm:justify-between">
+            <div className="grid gap-1">
+              <CardTitle>Receitas e despesas por mês civil</CardTitle>
+              {!expensesUnavailable && (
+                <CardDescription>
+                  {salaryUnavailable
+                    ? "Receita indisponível."
+                    : "A receita de cada mês usa como referência o salário cadastrado atualmente."}
+                </CardDescription>
+              )}
+            </div>
+            {!expensesUnavailable && (
+              <div className="flex shrink-0 items-center gap-2">
+                <Label htmlFor="monthly-chart-year">Ano</Label>
+                <NativeSelect
+                  id="monthly-chart-year"
+                  value={chartYear}
+                  onChange={(event) => {
+                    const year = Number(event.target.value);
+                    setHistoricalYear(year === currentYear ? null : year);
+                  }}
+                >
+                  {chartYears.map((year) => (
+                    <option key={year} value={year}>
+                      {year}
+                    </option>
+                  ))}
+                </NativeSelect>
               </div>
             )}
-          </CardContent>
-        </Card>
-
-        <Card className="card-full">
-          <CardHeader>
-            <CardTitle>Gastos por mês civil</CardTitle>
           </CardHeader>
 
           <CardContent>
@@ -396,18 +394,34 @@ export default function Dashboard() {
             ) : (
               <div className="h-80">
                 <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={monthlyExpenses}>
+                  <BarChart data={monthlyTotals} barGap={2}>
                     <CartesianGrid strokeDasharray="3 3" vertical={false} />
                     <XAxis dataKey="month" />
                     <YAxis tickFormatter={(value) => `R$ ${value}`} />
                     <Tooltip
                       formatter={(value) => formatCurrency(Number(value))}
+                      contentStyle={{
+                        backgroundColor: "var(--popover)",
+                        borderColor: "var(--border)",
+                        color: "var(--popover-foreground)",
+                      }}
+                      itemStyle={{ color: "var(--popover-foreground)" }}
                     />
-                    <Legend />
+                    <Legend
+                      formatter={(label) => (
+                        <span className="text-foreground">{label}</span>
+                      )}
+                    />
                     <Bar
-                      dataKey="currentYear"
-                      name={String(currentYear)}
-                      fill="#3b82f6"
+                      dataKey="expenses"
+                      name="Despesas"
+                      fill="var(--color-mojo-400)"
+                      radius={[4, 4, 0, 0]}
+                    />
+                    <Bar
+                      dataKey="revenue"
+                      name="Receitas"
+                      fill="var(--color-chateau-green-400)"
                       radius={[4, 4, 0, 0]}
                     />
                   </BarChart>

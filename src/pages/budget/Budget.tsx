@@ -26,6 +26,7 @@ import {
 import { InfoNote } from "@/components/ui/info-note";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { NativeSelect } from "@/components/ui/native-select";
 
 const salarySchema = z.object({
   valor: z.number().positive("Informe um salário maior que zero"),
@@ -112,9 +113,8 @@ function SpendingPeriodSettings({ userId }: { userId: string }) {
           <form className="space-y-3" onSubmit={submitPeriod}>
             <div className="space-y-2">
               <Label htmlFor="spending-period">Início do período</Label>
-              <select
+              <NativeSelect
                 id="spending-period"
-                className="h-9 w-full rounded-2xl border border-input bg-background px-3 text-sm focus-visible:outline-2 focus-visible:outline-ring"
                 value={selectedOption ?? ""}
                 disabled={isSaving}
                 onChange={(event) => changePeriod(event.target.value)}
@@ -125,7 +125,7 @@ function SpendingPeriodSettings({ userId }: { userId: string }) {
                     {spendingPeriodLabels[value]}
                   </option>
                 ))}
-              </select>
+              </NativeSelect>
               <p
                 id="spending-period-help"
                 className="text-sm text-muted-foreground"
@@ -135,9 +135,7 @@ function SpendingPeriodSettings({ userId }: { userId: string }) {
             </div>
             <InfoNote aria-live="polite" aria-atomic="true">
               {hasChange ? "Prévia do período" : "Período atual"}{" "}
-              <strong className="font-semibold">
-                {formatSpendingPeriod(period)}
-              </strong>
+              {formatSpendingPeriod(period)}
             </InfoNote>
             <div className="flex justify-end">
               <Button

@@ -36,10 +36,8 @@ Aplicação web para controle financeiro pessoal. O usuário pode cadastrar seu 
 - Card com o salário do mês.
 - Card com o total gasto no mês.
 - Card com o saldo restante.
-- Gráfico comparando salário, gastos e saldo disponível.
-- Gráfico de gastos por mês.
-- Comparação dos gastos do ano atual com o ano anterior.
-- Gráfico de gastos por categoria.
+- Gráfico de receitas e despesas por mês civil.
+- Lista de gastos por categoria.
 - Acesso rápido às páginas de salário e despesas pelos cards.
 
 ## Stack utilizada

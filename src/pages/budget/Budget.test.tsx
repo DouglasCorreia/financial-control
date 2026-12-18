@@ -21,16 +21,21 @@ jest.mock("@/stores/useAuthStore", () => {
 });
 jest.mock("react-router-dom", () => ({ Link: () => null, Outlet: jest.fn() }));
 jest.mock("recharts", () => ({
-  BarChart: ({ data }: { data: unknown }) => (
-    <output data-chart="annual">{JSON.stringify(data)}</output>
+  BarChart: ({ data, children }: { data: unknown; children: ReactNode }) => (
+    <div>
+      <output data-chart="annual">{JSON.stringify(data)}</output>
+      {children}
+    </div>
   ),
-  PieChart: ({ children }: { children: ReactNode }) => children,
+  Bar: ({ dataKey, name }: { dataKey: string; name: string }) => (
+    <span data-series={dataKey}>{name}</span>
+  ),
+  CartesianGrid: () => null,
   ResponsiveContainer: ({ children }: { children: ReactNode }) => children,
-  Pie: ({ data }: { data: unknown }) => (
-    <output data-chart="pie">{JSON.stringify(data)}</output>
-  ),
   Legend: () => null,
   Tooltip: () => null,
+  XAxis: () => null,
+  YAxis: () => null,
 }));
 
 const store = useFinancialStore.getState;
@@ -280,26 +285,98 @@ describe("spending period in the financial pages", () => {
       const categoryRow = container.querySelector("#category-expenses-list li");
       expect(categoryRow?.textContent).toContain("Sem categoria");
       expect(categoryRow?.textContent).toContain(currency.format(spent));
-      const pieCharts = container.querySelectorAll('[data-chart="pie"]');
-      expect(pieCharts).toHaveLength(1);
-      const [comparedToSalary] = pieCharts;
-      expect(JSON.parse(comparedToSalary.textContent ?? "")).toEqual([
-        { name: "Gasto", value: spent },
-        { name: "Disponível", value: remaining },
-      ]);
-      expect(container.textContent).toContain("Gastos por mês civil");
+      expect(container.textContent).not.toContain("Salário x gastos");
+      expect(container.textContent).toContain(
+        "Receitas e despesas por mês civil"
+      );
+      expect(
+        container.querySelector('[data-series="expenses"]')?.textContent
+      ).toBe("Despesas");
+      expect(
+        container.querySelector('[data-series="revenue"]')?.textContent
+      ).toBe("Receitas");
       const annualData = JSON.parse(
         container.querySelector('[data-chart="annual"]')?.textContent ?? ""
       );
+      expect(annualData).toHaveLength(12);
+      expect(annualData[0]).toEqual({
+        month: "Jan",
+        expenses: 0,
+        revenue: 500,
+      });
       expect(annualData.slice(10)).toEqual([
-        { month: "Nov", currentYear: 30 },
-        { month: "Dez", currentYear: 110 },
+        { month: "Nov", expenses: 30, revenue: 500 },
+        { month: "Dez", expenses: 110, revenue: 500 },
       ]);
     };
 
     expectDashboard("06/11/2026 a 06/12/2026", 50, 450);
     act(() => jest.advanceTimersByTime(60_000));
     expectDashboard("07/12/2026 a 06/01/2027", 120, 380);
+  });
+
+  it("shows past chart years and follows the new calendar year by default", () => {
+    jest.setSystemTime(new Date(2026, 11, 31, 23, 59));
+    useFinancialStore.setState({
+      salary: {
+        id: "salary",
+        user_id: "test-user",
+        valor: 500,
+        created_at: null,
+      },
+      expenses: [
+        expense("2023-12-04", 10),
+        expense("2025-12-04", 20),
+        expense("2026-12-04", 30),
+        expense("2027-01-04", 40),
+        expense("2025-12-12", 50),
+      ],
+    });
+    act(() => root.render(<Dashboard />));
+
+    const select = container.querySelector<HTMLSelectElement>(
+      "#monthly-chart-year"
+    );
+    if (!select) throw new Error("Seletor de ano ausente");
+    const options = () => Array.from(select.options, (option) => option.value);
+    const annualData = () =>
+      JSON.parse(
+        container.querySelector('[data-chart="annual"]')?.textContent ?? ""
+      );
+    const chooseYear = (year: string) =>
+      act(() => {
+        select.value = year;
+        select.dispatchEvent(new Event("change", { bubbles: true }));
+      });
+
+    expect(select.value).toBe("2026");
+    expect(options()).toEqual(["2026", "2025", "2023"]);
+    expect(annualData()[11]).toEqual({
+      month: "Dez",
+      expenses: 30,
+      revenue: 500,
+    });
+
+    chooseYear("2025");
+    expect(select.value).toBe("2025");
+    expect(annualData()[11]).toEqual({
+      month: "Dez",
+      expenses: 70,
+      revenue: 500,
+    });
+    expect(container.querySelector("header")?.textContent).toContain(
+      "01/12/2026 a 31/12/2026"
+    );
+
+    chooseYear("2026");
+    act(() => jest.advanceTimersByTime(60_000));
+    expect(select.value).toBe("2027");
+    expect(options()).toEqual(["2027", "2026", "2025", "2023"]);
+    expect(annualData()[0]).toEqual({
+      month: "Jan",
+      expenses: 40,
+      revenue: 500,
+    });
   });
 
   it("keeps the saved period and allows a retry after a failed save", async () => {
@@ -395,6 +472,24 @@ describe("spending period in the financial pages", () => {
     expect(container.querySelector('[data-chart="annual"]')).toBeNull();
   });
 
+  it("keeps monthly expenses visible when the salary cannot be loaded", () => {
+    useFinancialStore.setState({
+      loadStatus: { ...store().loadStatus, salary: "error", expenses: "ready" },
+      expenses: [expense("2026-12-04", 30)],
+    });
+    act(() => root.render(<Dashboard />));
+
+    expect(container.textContent).toContain("Receita indisponível.");
+    const annualData = JSON.parse(
+      container.querySelector('[data-chart="annual"]')?.textContent ?? ""
+    );
+    expect(annualData[11]).toEqual({
+      month: "Dez",
+      expenses: 30,
+      revenue: null,
+    });
+  });
+
   it("keeps cycle totals unavailable when the period fails to load and restores them on retry", async () => {
     const query = profileQuery();
     query.single.mockResolvedValue({
@@ -412,7 +507,6 @@ describe("spending period in the financial pages", () => {
       "Período de gastos indisponível."
     );
     expect(container.querySelector("#category-expenses-list")).toBeNull();
-    expect(container.querySelector('[data-chart="pie"]')).toBeNull();
     expect(container.querySelector('[data-chart="annual"]')).not.toBeNull();
 
     const retry = container.querySelector<HTMLButtonElement>("header button");

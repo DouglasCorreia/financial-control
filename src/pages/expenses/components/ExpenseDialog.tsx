@@ -1,7 +1,6 @@
-import { useEffect, type ComponentProps } from "react";
+import { useEffect } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { ChevronDown } from "lucide-react";
 import { NumericFormat } from "react-number-format";
 
 import { toLocalDateKey } from "@/lib/spending-period";
@@ -23,6 +22,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { NativeSelect } from "@/components/ui/native-select";
 
 type ExpenseDialogProps = {
   open: boolean;
@@ -45,23 +45,6 @@ const getDefaultValues = (expense?: Expense | null): ExpenseFormData => ({
     (expense?.status_pagamento as ExpenseFormData["status_pagamento"]) ??
     "a_pagar",
 });
-
-function ExpenseSelect({ children, ...props }: ComponentProps<"select">) {
-  return (
-    <div className="relative">
-      <select
-        {...props}
-        className="block h-9 w-full appearance-none rounded-2xl border border-input bg-background ps-3 pe-9 text-sm forced-colors:appearance-auto forced-colors:pe-3"
-      >
-        {children}
-      </select>
-      <ChevronDown
-        aria-hidden="true"
-        className="pointer-events-none absolute end-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground forced-colors:hidden"
-      />
-    </div>
-  );
-}
 
 export default function ExpenseDialog({
   open,
@@ -132,7 +115,7 @@ export default function ExpenseDialog({
 
           <div className="space-y-2">
             <Label htmlFor="expense-category">* Categoria</Label>
-            <ExpenseSelect
+            <NativeSelect
               id="expense-category"
               {...form.register("categoria_id")}
             >
@@ -142,7 +125,7 @@ export default function ExpenseDialog({
                   {category.nome}
                 </option>
               ))}
-            </ExpenseSelect>
+            </NativeSelect>
             {form.formState.errors.categoria_id && (
               <p className="text-sm text-destructive">
                 {form.formState.errors.categoria_id.message}
@@ -202,7 +185,7 @@ export default function ExpenseDialog({
 
             <div className="col-span-2 space-y-2 sm:col-span-1">
               <Label htmlFor="expense-status">Status</Label>
-              <ExpenseSelect
+              <NativeSelect
                 id="expense-status"
                 {...form.register("status_pagamento")}
               >
@@ -211,7 +194,7 @@ export default function ExpenseDialog({
                     {status.label}
                   </option>
                 ))}
-              </ExpenseSelect>
+              </NativeSelect>
             </div>
           </div>
 
@@ -219,7 +202,7 @@ export default function ExpenseDialog({
             <Label htmlFor="expense-description">Descrição</Label>
             <textarea
               id="expense-description"
-              className="min-h-20 w-full rounded-lg border border-input bg-background px-3 py-2 text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+              className="field-focus min-h-20 w-full rounded-lg border border-input bg-background px-3 py-2 text-sm"
               {...form.register("descricao")}
             />
             {form.formState.errors.descricao && (

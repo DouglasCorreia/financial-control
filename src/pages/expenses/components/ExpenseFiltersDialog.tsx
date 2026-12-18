@@ -11,6 +11,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
+import { NativeSelect } from "@/components/ui/native-select";
 
 type ExpenseFiltersDialogProps = {
   open: boolean;
@@ -49,9 +50,8 @@ export default function ExpenseFiltersDialog({
 
         <div className="my-4 space-y-2">
           <Label htmlFor="category-filter">Categoria</Label>
-          <select
+          <NativeSelect
             id="category-filter"
-            className="h-9 w-full rounded-2xl border border-input bg-background px-3 text-sm"
             value={selectedCategoryId}
             onChange={(event) => onCategoryChange(event.target.value)}
           >
@@ -62,14 +62,13 @@ export default function ExpenseFiltersDialog({
                 {category.nome}
               </option>
             ))}
-          </select>
+          </NativeSelect>
         </div>
 
         <div className="my-4 space-y-2">
           <Label htmlFor="payment-status-filter">Status do pagamento</Label>
-          <select
+          <NativeSelect
             id="payment-status-filter"
-            className="h-9 w-full rounded-2xl border border-input bg-background px-3 text-sm"
             value={selectedPaymentStatus}
             onChange={(event) => onPaymentStatusChange(event.target.value)}
           >
@@ -79,7 +78,7 @@ export default function ExpenseFiltersDialog({
                 {status.label}
               </option>
             ))}
-          </select>
+          </NativeSelect>
         </div>
 
         <DialogFooter className="flex-row justify-end gap-2 border-0 bg-transparent">

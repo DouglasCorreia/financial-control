@@ -330,7 +330,19 @@ body {
   }
 
   .input {
-    @apply w-full border-gray-300 rounded-2xl h-10 md:h-9 focus-visible:ring-offset-2 focus-visible:ring-1 focus-visible:ring-chateau-green-400;
+    @apply w-full border-gray-300 rounded-2xl h-10 md:h-9;
+  }
+
+  .field-focus:focus {
+    @apply outline-hidden ring-1 ring-chateau-green-400 ring-offset-2 ring-offset-background;
+
+    @media (forced-colors: active) {
+      outline-color: Highlight;
+    }
+  }
+
+  .field-focus[aria-invalid="true"]:focus {
+    @apply ring-destructive;
   }
 
   .card {
