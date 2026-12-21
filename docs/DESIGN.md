@@ -106,7 +106,8 @@ A paleta combina neutros em OKLCH com quatro rampas de estado; as cores abaixo s
 
 - **Display** (tamanhos responsivos existentes): valores de destaque quando definidos por tela.
 - **Headline** (hierarquia de títulos do componente): cabeçalhos de página e seção.
-- **Title** (`font-medium`, peso 500, 16px): títulos de cartões e seções do dashboard.
+- **Title** (`font-medium`, peso 500, 16px): padrão dos títulos de cartões.
+- Os títulos dos cartões de resumo e das seções do dashboard usam `font-semibold` (peso 600).
 - **Body** (400, 18px base, 1.45): texto geral; reduz para 16px até 1024px.
 - **Label** (400, 12px): rótulos compactos e ações auxiliares.
 
@@ -119,6 +120,8 @@ A paleta combina neutros em OKLCH com quatro rampas de estado; as cores abaixo s
 A aplicação usa containers centralizados com padding horizontal de 16px e larguras máximas que acompanham os breakpoints Tailwind existentes: 480px, 768px, 992px, 1024px e 1200px. A escala de espaçamento segue incrementos de 4px, com 16px recorrentes no interior de cartões.
 
 O conteúdo deve permanecer utilizável em viewport estreito: conservar a ordem de leitura, permitir que controles se reorganizem por classes responsivas já adotadas e manter gráficos e tabelas legíveis. A navegação existente abre em painel lateral sobre o conteúdo.
+
+No dashboard, os cartões de resumo aparecem na ordem **Salário do mês**, **Gastos no período** e **Saldo restante**.
 
 ## Elevation & Depth
 
@@ -134,7 +137,7 @@ Os controles usam cantos moderadamente arredondados: botões em torno de 8px, ra
 - Alinhe os botões de salvar à direita dos formulários de perfil, senha, salário e período de gastos.
 - Na tela de perfil, exiba “Salvando...” no botão do formulário em execução e restaure “Salvar” ao concluir a solicitação.
 - **Card:** use `Card`, `CardHeader`, `CardContent` e `CardFooter`; cartões padrão têm espaçamento interno de 16px, fundo semântico e anel sutil.
-- No cartão **Últimos gastos**, use uma seta para a direita em um círculo cinza ao lado do título. A seta, o título e os valores usam a paleta vermelha. Mostre o nome e a data à esquerda e o valor à direita. Permita a quebra de nomes longos e mantenha a data e o valor legíveis em telas estreitas.
+- No cartão **Últimos gastos**, use uma seta para a direita em um círculo com fundo `bg-gray-200` ao lado do título. A seta, o título e os valores usam a paleta vermelha. Mostre o nome e a data à esquerda e o valor à direita. Permita a quebra de nomes longos e mantenha a data e o valor legíveis em telas estreitas.
 - Use `InfoNote` para informações que merecem destaque. O componente combina ícone, borda e fundo suave da paleta Lochmara, com texto do tema em modo claro e escuro. [Componente `InfoNote`](../src/components/ui/info-note.tsx)
 - **Toast:** preencha o fundo com verde para sucesso, vermelho para erro e amarelo escuro para atenção. Use branco no texto, no ícone de status e no botão de fechar. Posicione as notificações acima dos diálogos, no canto inferior direito em telas amplas e com margens laterais em telas estreitas. Use `F6` para acessar as notificações pelo teclado. A duração é de cinco segundos para sucesso e oito para falha ou aviso, com pausa durante a interação.
 - **Input:** use o campo compartilhado com borda semântica, foco visível e rótulo/mensagem de validação associados.
