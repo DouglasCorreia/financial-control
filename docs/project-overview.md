@@ -14,7 +14,7 @@ O público é formado por pessoas que desejam acompanhar suas próprias finança
 - Categorias: listagem em tabela, criação, edição e exclusão, com nome e cor configurável.
 - Despesas: criação, edição, exclusão individual e em lote, associação com categorias, filtros, ordenação, seleção e paginação.
 - Pagamentos: acompanhamento dos estados `A pagar`, `Pago` e `Atrasado`.
-- O dashboard reúne o resumo de salário, gastos e saldo, a lista de gastos por categoria e o gráfico de receitas e despesas por mês civil com seleção de ano.
+- O dashboard reúne o resumo de salário, gastos e saldo, até cinco gastos recentes do histórico da conta, a lista de gastos por categoria e o gráfico de receitas e despesas por mês civil com seleção de ano.
 - Interface: temas claro e escuro, valores em reais e apresentação em português brasileiro.
 
 ## Fluxo principal

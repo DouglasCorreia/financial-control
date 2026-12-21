@@ -138,6 +138,88 @@ describe("spending period in the financial pages", () => {
       )
     );
 
+  const recentExpensesCard = () =>
+    container.querySelector('[aria-labelledby="recent-expenses-title"]');
+
+  it("shows the five most recent expenses from the account history in order", () => {
+    const entry = (
+      name: string,
+      date: string,
+      details: Partial<Expense> = {}
+    ): Expense => ({
+      ...expense(date, 45.67),
+      id: name,
+      nome: name,
+      ...details,
+    });
+    useFinancialStore.setState({
+      loadStatus: { ...store().loadStatus, expenses: "ready" },
+      expenses: [
+        entry("Mais antigo", "2025-10-03"),
+        entry("Sem data de registro", "2026-11-28"),
+        entry("Data inválida", "2026-11-31"),
+        entry("Gasto futuro", "2026-12-07"),
+        entry("Segundo identificador", "2026-11-28", {
+          id: "b",
+          created_at: "2026-11-30T10:00:00Z",
+        }),
+        entry("De hoje", "2026-12-06", { status_pagamento: "atrasado" }),
+        entry("Outra conta", "2026-12-06", { user_id: "another-user" }),
+        entry("Registro mais recente", "2026-11-28", {
+          created_at: "2026-11-30T08:15:00-03:00",
+          status_pagamento: "pago",
+        }),
+        entry("Anterior", "2026-11-12"),
+        entry("Primeiro identificador", "2026-11-28", {
+          id: "a",
+          created_at: "2026-11-30T10:00:00Z",
+        }),
+      ],
+    });
+    act(() => root.render(<Dashboard />));
+
+    const titles = Array.from(
+      container.querySelectorAll('[data-slot="card-title"]'),
+      (title) => title.textContent
+    );
+    expect(titles.slice(2, 5)).toEqual([
+      "Saldo restante",
+      "Últimos gastos",
+      "Gastos por categoria",
+    ]);
+    const rows = Array.from(recentExpensesCard()?.querySelectorAll("li") ?? []);
+    expect(rows.map((row) => row.querySelector("p")?.textContent)).toEqual([
+      "De hoje",
+      "Registro mais recente",
+      "Primeiro identificador",
+      "Segundo identificador",
+      "Sem data de registro",
+    ]);
+    expect(rows[1].querySelector("time")?.textContent).toBe("28/11/2026");
+    expect(rows[1].querySelector("strong")?.textContent).toBe(
+      currency.format(45.67)
+    );
+  });
+
+  it("shows an empty history until a future expense reaches its date", () => {
+    useFinancialStore.setState({ expenses: [expense("2026-12-07", 30)] });
+    act(() => root.render(<Dashboard />));
+
+    expect(recentExpensesCard()?.textContent).toContain("Carregando gastos...");
+    act(() => {
+      useFinancialStore.setState({
+        loadStatus: { ...store().loadStatus, expenses: "ready" },
+      });
+    });
+    expect(recentExpensesCard()?.textContent).toContain(
+      "Nenhum gasto registrado até hoje."
+    );
+    act(() => jest.advanceTimersByTime(60_000));
+    expect(recentExpensesCard()?.querySelector("time")?.textContent).toBe(
+      "07/12/2026"
+    );
+  });
+
   const renderDashboardWithCategories = (count: number) => {
     const categories = Array.from({ length: count }, (_, index) => ({
       id: `category-${index + 1}`,
@@ -470,6 +552,10 @@ describe("spending period in the financial pages", () => {
       "Nenhum gasto registrado neste período."
     );
     expect(container.querySelector('[data-chart="annual"]')).toBeNull();
+    expect(recentExpensesCard()?.textContent).toContain("Dados indisponíveis.");
+    expect(recentExpensesCard()?.textContent).not.toContain(
+      "Nenhum gasto registrado até hoje."
+    );
   });
 
   it("keeps monthly expenses visible when the salary cannot be loaded", () => {
@@ -498,7 +584,11 @@ describe("spending period in the financial pages", () => {
     });
     useFinancialStore.setState({
       spendingPeriod: null,
-      loadStatus: { ...store().loadStatus, spendingPeriod: "error" },
+      loadStatus: {
+        ...store().loadStatus,
+        spendingPeriod: "error",
+        expenses: "ready",
+      },
       expenses: [expense("2026-11-06", 20), expense("2026-12-04", 30)],
     });
     act(() => root.render(<Dashboard />));
@@ -508,6 +598,7 @@ describe("spending period in the financial pages", () => {
     );
     expect(container.querySelector("#category-expenses-list")).toBeNull();
     expect(container.querySelector('[data-chart="annual"]')).not.toBeNull();
+    expect(recentExpensesCard()?.querySelectorAll("li")).toHaveLength(2);
 
     const retry = container.querySelector<HTMLButtonElement>("header button");
     await act(async () => retry?.click());

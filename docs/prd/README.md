@@ -4,6 +4,7 @@ Esta pasta reúne os requisitos de produto do Save Money.
 
 - [Período de gastos](periodo-de-gastos.md) — implementado.
 - [Padronização de alertas](feature-padronizacao-de-alertas.md) — aguardando implementação.
+- [Últimos gastos no dashboard](feature-ultimos-gastos-dashboard.md) — implementada.
 
 ## Convenção
 

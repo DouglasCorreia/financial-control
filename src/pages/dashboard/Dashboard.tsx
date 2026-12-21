@@ -10,11 +10,16 @@ import {
   YAxis,
 } from "recharts";
 
-import { ReceiptText, WalletCards } from "lucide-react";
+import { ArrowRight, ReceiptText, WalletCards } from "lucide-react";
 import { Link } from "react-router-dom";
+import { z } from "zod";
 
 import { useLocalDate } from "@/hooks/useLocalDate";
-import { formatSpendingPeriod, getSpendingPeriod } from "@/lib/spending-period";
+import {
+  formatSpendingPeriod,
+  getSpendingPeriod,
+  toLocalDateKey,
+} from "@/lib/spending-period";
 import { useAuthStore } from "@/stores/useAuthStore";
 import { useFinancialStore } from "@/stores/useFinancialStore";
 
@@ -53,6 +58,15 @@ const currencyFormatter = new Intl.NumberFormat("pt-BR", {
 
 const formatCurrency = (value: number) => currencyFormatter.format(value);
 
+const expenseDateSchema = z.iso.date();
+const expenseDateFormatter = new Intl.DateTimeFormat("pt-BR", {
+  day: "2-digit",
+  month: "2-digit",
+  year: "numeric",
+  timeZone: "UTC",
+});
+
+const recentExpensesLimit = 5;
 const categoryPreviewLimit = 10;
 
 export default function Dashboard() {
@@ -73,6 +87,7 @@ export default function Dashboard() {
   const [historicalYear, setHistoricalYear] = useState<number | null>(null);
 
   const currentDate = useLocalDate();
+  const today = toLocalDateKey(currentDate);
   const currentYear = currentDate.getFullYear();
   const period = useMemo(
     () => spendingPeriod && getSpendingPeriod(spendingPeriod, currentDate),
@@ -97,6 +112,36 @@ export default function Dashboard() {
   }, [userId, loadSalary, loadCategories, loadExpenses]);
 
   const salaryValue = Number(salary?.valor ?? 0);
+
+  const recentExpenses = useMemo(
+    () =>
+      expenses
+        .filter(
+          (expense) =>
+            expense.user_id === userId &&
+            expense.data_gasto <= today &&
+            expenseDateSchema.safeParse(expense.data_gasto).success
+        )
+        .sort((first, second) => {
+          const dateOrder = second.data_gasto.localeCompare(first.data_gasto);
+          if (dateOrder !== 0) return dateOrder;
+
+          const firstRegistration = Date.parse(first.created_at ?? "");
+          const secondRegistration = Date.parse(second.created_at ?? "");
+          const firstTime = Number.isNaN(firstRegistration)
+            ? -Infinity
+            : firstRegistration;
+          const secondTime = Number.isNaN(secondRegistration)
+            ? -Infinity
+            : secondRegistration;
+
+          if (firstTime !== secondTime) return secondTime - firstTime;
+
+          return first.id.localeCompare(second.id);
+        })
+        .slice(0, recentExpensesLimit),
+    [expenses, today, userId]
+  );
 
   const periodExpenses = useMemo(() => {
     if (!period) return [];
@@ -223,7 +268,7 @@ export default function Dashboard() {
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         <Card className="card">
           <CardHeader>
-            <CardTitle className="flex items-center justify-between text-sm font-medium text-muted-foreground">
+            <CardTitle className="flex items-center justify-between text-sm font-semibold text-muted-foreground">
               Salário do mês
               <Link
                 to="/budget"
@@ -248,8 +293,8 @@ export default function Dashboard() {
 
         <Card className="card">
           <CardHeader>
-            <CardTitle className="flex items-center justify-between text-sm font-medium text-muted-foreground">
-              Total gasto no período
+            <CardTitle className="flex items-center justify-between text-sm font-semibold text-muted-foreground">
+              Gastos no período
               <Link
                 to="/expenses"
                 aria-label="Abrir página de despesas"
@@ -272,7 +317,7 @@ export default function Dashboard() {
 
         <Card className="card">
           <CardHeader>
-            <CardTitle className="text-sm font-medium text-muted-foreground">
+            <CardTitle className="text-sm font-semibold text-muted-foreground">
               Saldo restante
             </CardTitle>
           </CardHeader>
@@ -293,10 +338,75 @@ export default function Dashboard() {
       </div>
 
       <div className="grid grid-cols-1 gap-6">
+        <Card
+          className="card-full min-w-0"
+          role="region"
+          aria-labelledby="recent-expenses-title"
+        >
+          <CardHeader>
+            <CardTitle>
+              <h2
+                id="recent-expenses-title"
+                className="flex items-center gap-2 font-semibold text-mojo-600 dark:text-mojo-400"
+              >
+                <span
+                  aria-hidden="true"
+                  className="grid size-7 shrink-0 place-items-center rounded-full bg-gray-200"
+                >
+                  <ArrowRight className="size-4" />
+                </span>
+                Últimos gastos
+              </h2>
+            </CardTitle>
+          </CardHeader>
+
+          <CardContent>
+            {expensesUnavailable ? (
+              unavailable
+            ) : loadStatus.expenses === "idle" ? (
+              <p className="text-sm text-muted-foreground">
+                Carregando gastos...
+              </p>
+            ) : recentExpenses.length === 0 ? (
+              <p className="py-6 text-center text-muted-foreground">
+                Nenhum gasto registrado até hoje.
+              </p>
+            ) : (
+              <ol className="divide-y divide-border">
+                {recentExpenses.map((expense) => (
+                  <li
+                    key={expense.id}
+                    className="flex items-start justify-between gap-4 py-2.5 first:pt-0 last:pb-0"
+                  >
+                    <div className="min-w-0 space-y-1">
+                      <p className="wrap-anywhere font-medium">
+                        {expense.nome}
+                      </p>
+                      <time
+                        dateTime={expense.data_gasto}
+                        className="block text-sm text-muted-foreground tabular-nums"
+                      >
+                        {expenseDateFormatter.format(
+                          new Date(expense.data_gasto)
+                        )}
+                      </time>
+                    </div>
+                    <strong className="shrink-0 whitespace-nowrap text-mojo-600 tabular-nums dark:text-mojo-400">
+                      {formatCurrency(Number(expense.valor))}
+                    </strong>
+                  </li>
+                ))}
+              </ol>
+            )}
+          </CardContent>
+        </Card>
+
         <Card className="card-full min-w-0">
           <CardHeader>
-            <CardTitle id="category-expenses-title">
-              Gastos por categoria
+            <CardTitle>
+              <h2 id="category-expenses-title" className="font-semibold">
+                Gastos por categoria
+              </h2>
             </CardTitle>
 
             <p className="text-sm text-muted-foreground">
@@ -358,7 +468,11 @@ export default function Dashboard() {
         <Card className="card-full min-w-0">
           <CardHeader className="flex flex-col gap-3 sm:flex-row sm:justify-between">
             <div className="grid gap-1">
-              <CardTitle>Receitas e despesas por mês civil</CardTitle>
+              <CardTitle>
+                <h2 className="font-semibold">
+                  Receitas e despesas por mês civil
+                </h2>
+              </CardTitle>
               {!expensesUnavailable && (
                 <CardDescription>
                   {salaryUnavailable

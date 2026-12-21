@@ -106,7 +106,7 @@ A paleta combina neutros em OKLCH com quatro rampas de estado; as cores abaixo s
 
 - **Display** (tamanhos responsivos existentes): valores de destaque quando definidos por tela.
 - **Headline** (hierarquia de títulos do componente): cabeçalhos de página e seção.
-- **Title** (500, 16px): títulos de cartões.
+- **Title** (`font-medium`, peso 500, 16px): títulos de cartões e seções do dashboard.
 - **Body** (400, 18px base, 1.45): texto geral; reduz para 16px até 1024px.
 - **Label** (400, 12px): rótulos compactos e ações auxiliares.
 
@@ -134,6 +134,7 @@ Os controles usam cantos moderadamente arredondados: botões em torno de 8px, ra
 - Alinhe os botões de salvar à direita dos formulários de perfil, senha, salário e período de gastos.
 - Na tela de perfil, exiba “Salvando...” no botão do formulário em execução e restaure “Salvar” ao concluir a solicitação.
 - **Card:** use `Card`, `CardHeader`, `CardContent` e `CardFooter`; cartões padrão têm espaçamento interno de 16px, fundo semântico e anel sutil.
+- No cartão **Últimos gastos**, use uma seta para a direita em um círculo cinza ao lado do título. A seta, o título e os valores usam a paleta vermelha. Mostre o nome e a data à esquerda e o valor à direita. Permita a quebra de nomes longos e mantenha a data e o valor legíveis em telas estreitas.
 - Use `InfoNote` para informações que merecem destaque. O componente combina ícone, borda e fundo suave da paleta Lochmara, com texto do tema em modo claro e escuro. [Componente `InfoNote`](../src/components/ui/info-note.tsx)
 - **Toast:** preencha o fundo com verde para sucesso, vermelho para erro e amarelo escuro para atenção. Use branco no texto, no ícone de status e no botão de fechar. Posicione as notificações acima dos diálogos, no canto inferior direito em telas amplas e com margens laterais em telas estreitas. Use `F6` para acessar as notificações pelo teclado. A duração é de cinco segundos para sucesso e oito para falha ou aviso, com pausa durante a interação.
 - **Input:** use o campo compartilhado com borda semântica, foco visível e rótulo/mensagem de validação associados.
