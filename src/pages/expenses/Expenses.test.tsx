@@ -443,6 +443,8 @@ describe("Expenses table", () => {
       "Sem categoria"
     );
     expect(cells).toHaveLength(9);
+    expect(cells[1].className).toContain("whitespace-nowrap");
+    expect(cells[6].className).toContain("whitespace-nowrap");
     expect(container.querySelector("table")?.textContent).not.toContain(
       firstExpense.descricao
     );

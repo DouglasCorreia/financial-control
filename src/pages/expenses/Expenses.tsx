@@ -443,7 +443,8 @@ export default function Expenses() {
     {
       id: "nome",
       label: "Nome",
-      cellClassName: "whitespace-normal wrap-anywhere font-medium",
+      headerClassName: "w-52",
+      cellClassName: "whitespace-nowrap font-medium",
       renderCell: (expense) => expense.nome,
       ...columnControls(
         "nome",
@@ -465,7 +466,7 @@ export default function Expenses() {
     {
       id: "status_pagamento",
       label: "Status",
-      headerClassName: "w-28",
+      headerClassName: "w-32",
       renderCell: (expense) => {
         const status = paymentStatusStyles[expense.status_pagamento] ?? {
           label: expense.status_pagamento,
@@ -509,7 +510,7 @@ export default function Expenses() {
     {
       id: "tipo_despesa",
       label: "Tipo",
-      headerClassName: "w-24",
+      headerClassName: "w-28",
       renderCell: (expense) => (
         <span className="inline-flex rounded-md bg-muted px-2.5 py-1 text-xs">
           {expenseTypeLabels[expense.tipo_despesa] ?? "Variável"}
@@ -580,7 +581,7 @@ export default function Expenses() {
     {
       id: "data_gasto",
       label: "Data",
-      headerClassName: "w-28",
+      headerClassName: "w-32",
       renderCell: (expense) => formatDate(expense.data_gasto),
       ...columnControls(
         "data_gasto",
@@ -621,7 +622,8 @@ export default function Expenses() {
     {
       id: "categoria_id",
       label: "Categoria",
-      cellClassName: "whitespace-normal wrap-anywhere",
+      headerClassName: "w-52",
+      cellClassName: "whitespace-nowrap",
       renderCell: (expense) => {
         if (categoriesUnavailable && expense.categoria_id)
           return "Indisponível";
@@ -659,7 +661,7 @@ export default function Expenses() {
     {
       id: "valor",
       label: "Valor",
-      headerClassName: "w-32 text-right",
+      headerClassName: "w-36 text-right",
       cellClassName: "text-right tabular-nums",
       renderCell: (expense) => formatCurrency(expense.valor),
       ...columnControls(
@@ -837,7 +839,7 @@ export default function Expenses() {
             getRowKey={(expense) => expense.id}
             isRowSelected={(expense) => selectedExpenseIds.has(expense.id)}
             labelledBy="expenses-list-title"
-            tableClassName="min-w-[980px] table-fixed"
+            tableClassName="min-w-[1260px] table-fixed"
           />
         )}
       </div>
