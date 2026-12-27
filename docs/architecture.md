@@ -101,13 +101,13 @@ As rotas privadas passam por `ProtectedRoute` e compartilham `AppLayout`. Caminh
 - As stores concentram as operações financeiras e de autenticação; a página de perfil também chama o cliente Supabase diretamente. Preserve esses contratos em mudanças de organização.
 - Os tipos compartilhados ficam em `types/index.ts`; schemas de categorias e despesas ficam junto das respectivas páginas. Há schemas locais em outros formulários.
 
-O banco utiliza as entidades `profiles`, `salaries`, `categories` e `expenses`. O isolamento entre usuários depende das políticas de RLS no Supabase. A proteção de rotas no navegador não substitui a autorização no banco. Esta documentação não verifica as políticas do ambiente remoto.
+O banco utiliza as entidades `profiles`, `salaries`, `categories` e `expenses`. `expenses` também possui `tipo_despesa`, `grupo_parcelamento_id`, `numero_parcela` e `total_parcelas`; a criação de uma série usa a RPC transacional `create_expense_installments`. O valor persistido em cada linha é o valor efetivo daquela parcela. O isolamento entre usuários depende das políticas de RLS no Supabase. A proteção de rotas no navegador não substitui a autorização no banco. Esta documentação não verifica as políticas do ambiente remoto.
 
 O cálculo do período de gastos usa datas civis locais e retorna um intervalo com início inclusivo e fim exclusivo. A tela de salário e o dashboard atualizam o dia de referência à meia-noite local. O resumo do dashboard compara os limites com `data_gasto` em `AAAA-MM-DD`. O cadastro de despesas usa a data local como valor inicial em novos lançamentos.
 
 ## Formulários e interface
 
-Formulários usam React Hook Form, Zod e `@hookform/resolvers`; valores monetários usam React Number Format. Valide entradas externas e trate falhas de operações assíncronas.
+Formulários usam React Hook Form, Zod e `@hookform/resolvers`; valores monetários usam React Number Format. O formulário de despesas aceita tipo e quantidade de parcelas, calcula uma prévia local e envia a criação para a RPC. Valide entradas externas e trate falhas de operações assíncronas.
 
 A interface usa Tailwind CSS 4 com configuração em `src/index.css`, componentes locais Base UI/shadcn, ícones Lucide e gráficos Recharts. Preserve temas, tokens semânticos, cores de categoria e formatação `pt-BR`. Consulte [DESIGN.md](DESIGN.md) para as diretrizes visuais.
 

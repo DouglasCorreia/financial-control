@@ -15,6 +15,10 @@ const base: Expense = {
   data_gasto: "2026-12-01",
   categoria_id: "z",
   status_pagamento: "pago",
+  tipo_despesa: "variavel",
+  grupo_parcelamento_id: null,
+  numero_parcela: 1,
+  total_parcelas: 1,
   created_at: null,
 };
 const other: Expense = {

@@ -1,7 +1,12 @@
 import { create } from "zustand";
 import { spendingPeriodSchema } from "@/lib/spending-period";
 import { supabase } from "@/services/supabase";
-import type { ExpenseInput, FinancialResource, FinancialStore } from "@/types";
+import type {
+  ExpenseInput,
+  ExpenseUpdateInput,
+  FinancialResource,
+  FinancialStore,
+} from "@/types";
 
 let activeAccount = { userId: null as string | null };
 const pendingLoads = new Map<FinancialResource, Promise<void>>();
@@ -335,31 +340,51 @@ export const useFinancialStore = create<FinancialStore>((set, get) => ({
     const account = activeAccount;
     if (account.userId !== userId) return false;
 
-    const { data, error } = await supabase
-      .from("expenses")
-      .insert({
-        user_id: userId,
-        ...expense,
-      })
-      .select()
-      .single();
+    try {
+      const { data, error } = await supabase.rpc(
+        "create_expense_installments",
+        {
+          p_nome: expense.nome,
+          p_descricao: expense.descricao,
+          p_categoria_id: expense.categoria_id,
+          p_valor_total: expense.valor,
+          p_data_gasto: expense.data_gasto,
+          p_status_pagamento: expense.status_pagamento,
+          p_tipo_despesa: expense.tipo_despesa,
+          p_total_parcelas: expense.total_parcelas,
+        }
+      );
 
-    if (activeAccount !== account) return false;
+      if (activeAccount !== account) return false;
 
-    if (error) {
-      set({ error: error.message });
+      if (error || !data || data.length === 0) {
+        set({ error: error?.message ?? "Falha ao criar a despesa." });
+        return false;
+      }
+
+      const createdExpenses = [...data].sort((first, second) =>
+        second.data_gasto.localeCompare(first.data_gasto)
+      );
+      set((state) => ({
+        expenses: [...createdExpenses, ...state.expenses],
+        error: null,
+      }));
+
+      return true;
+    } catch (error) {
+      if (activeAccount === account) {
+        set({
+          error:
+            error instanceof Error
+              ? error.message
+              : "Falha ao criar a despesa.",
+        });
+      }
       return false;
     }
-
-    set((state) => ({
-      expenses: [data, ...state.expenses],
-      error: null,
-    }));
-
-    return true;
   },
 
-  updateExpense: async (id, expense: ExpenseInput) => {
+  updateExpense: async (id, expense: ExpenseUpdateInput) => {
     const account = activeAccount;
     if (!account.userId) return false;
 

@@ -35,6 +35,8 @@ jest.mock("@/pages/expenses/components/ExpenseDialog", () => ({
               categoria_id: "category-test",
               descricao: "",
               status_pagamento: "a_pagar",
+              tipo_despesa: "variavel",
+              total_parcelas: 1,
             })
           }
         >
@@ -96,6 +98,10 @@ const firstExpense: Expense = {
   status_pagamento: "a_pagar",
   categoria_id: "category-test",
   descricao: "Usado: R$ 100,00",
+  tipo_despesa: "variavel",
+  grupo_parcelamento_id: null,
+  numero_parcela: 1,
+  total_parcelas: 1,
   created_at: null,
 };
 const secondExpense: Expense = {
@@ -309,6 +315,59 @@ describe("Expenses table", () => {
     ).toBeNull();
   });
 
+  it("filters by expense type and installment total", async () => {
+    state.expenses = [
+      firstExpense,
+      {
+        ...firstExpense,
+        id: "installment-1",
+        nome: "Compra parcelada",
+        tipo_despesa: "fixa",
+        grupo_parcelamento_id: "group-test",
+        numero_parcela: 1,
+        total_parcelas: 2,
+      },
+      {
+        ...firstExpense,
+        id: "installment-2",
+        nome: "Compra parcelada",
+        tipo_despesa: "fixa",
+        grupo_parcelamento_id: "group-test",
+        numero_parcela: 2,
+        total_parcelas: 2,
+      },
+    ];
+    render();
+
+    await openFilter("Tipo");
+    const typeSelect = document.querySelector<HTMLSelectElement>(
+      'select[aria-label="Filtrar tipo"]'
+    );
+    expect(typeSelect).not.toBeNull();
+    await act(async () => {
+      if (typeSelect) typeSelect.value = "fixa";
+      typeSelect?.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    expect(rows()).toHaveLength(2);
+
+    await openFilter("Parcela");
+    const installmentSelect = document.querySelector<HTMLSelectElement>(
+      'select[aria-label="Filtrar parcela"]'
+    );
+    expect(installmentSelect).not.toBeNull();
+    await act(async () => {
+      if (installmentSelect) installmentSelect.value = "2";
+      installmentSelect?.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    expect(rows()).toHaveLength(2);
+    expect(Array.from(rows(), (row) => row.textContent)).toEqual(
+      expect.arrayContaining([
+        expect.stringContaining("1/2"),
+        expect.stringContaining("2/2"),
+      ])
+    );
+  });
+
   it("keeps sorting and filtering in separate controls in the column headers", async () => {
     render();
 
@@ -358,6 +417,8 @@ describe("Expenses table", () => {
       "Seleção",
       "Nome",
       "Status",
+      "Tipo",
+      "Parcela",
       "Data",
       "Categoria",
       "Valor",
@@ -367,13 +428,21 @@ describe("Expenses table", () => {
     const cells = rows()[0].querySelectorAll("td");
     expect(
       Array.from(cells)
-        .slice(1, 6)
+        .slice(1, 8)
         .map((cell) => cell.textContent?.replace(/\s/g, " "))
-    ).toEqual(["Combustível", "A pagar", "30/11/2026", "Carro", "R$ 500,00"]);
-    expect(rows()[1].querySelectorAll("td")[4].textContent).toBe(
+    ).toEqual([
+      "Combustível",
+      "A pagar",
+      "Variável",
+      "—",
+      "30/11/2026",
+      "Carro",
+      "R$ 500,00",
+    ]);
+    expect(rows()[1].querySelectorAll("td")[6].textContent).toBe(
       "Sem categoria"
     );
-    expect(cells).toHaveLength(7);
+    expect(cells).toHaveLength(9);
     expect(container.querySelector("table")?.textContent).not.toContain(
       firstExpense.descricao
     );
@@ -402,7 +471,7 @@ describe("Expenses table", () => {
     render();
 
     const categoryTag = (index: number) =>
-      rows()[index].querySelector<HTMLElement>("td:nth-child(5) span");
+      rows()[index].querySelector<HTMLElement>("td:nth-child(7) span");
 
     expect(categoryTag(0)?.textContent).toBe("Carro");
     expect(categoryTag(0)?.style.color).toBe("rgb(37, 99, 235)");

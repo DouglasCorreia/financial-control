@@ -145,6 +145,7 @@ Os controles usam cantos moderadamente arredondados: botões em torno de 8px, ra
 - Use o componente compartilhado `NativeSelect` nos campos de seleção. O componente mantém a seleção nativa, indica o foco do teclado e reserva um recuo de `0.75rem` para a seta decorativa. Em modo de cores forçadas, aparece a seta do navegador.
 - Nos filtros de Nome, Data e Valor da listagem de despesas, siga o estilo dos seletores para altura, cantos, fundo e foco. Preserve os controles nativos de data e número.
 - **Payment status:** exiba os nomes localizados “A pagar”, “Pago” e “Atrasado”, além da associação amarelo, verde e vermelho.
+- **Expense type and installments:** exiba “Fixa” ou “Variável” como tag textual neutra e apresente parcelas como `1/3`, mantendo o número junto do contexto da despesa.
 - **Financial data:** formate valores em BRL e datas em pt-BR. Categorias preservam sua cor configurada pelo usuário, com fallback apenas quando não há cor definida.
 - **Tags de categoria:** nas tabelas de categorias e despesas, use a cor configurada no texto e em um fundo suave. Categorias sem cor e despesas sem categoria usam uma tag neutra.
 - **Listagem de categorias:** use o mesmo padrão de tabela da listagem de despesas, com as colunas Nome e Ações. Os botões de editar e excluir têm a mesma largura.

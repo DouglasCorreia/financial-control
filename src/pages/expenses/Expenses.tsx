@@ -4,7 +4,7 @@ import { Copy, Filter, Pencil, Plus, Trash2 } from "lucide-react";
 import { useAuthStore } from "@/stores/useAuthStore";
 import { useToast } from "@/hooks/useToast";
 import { useFinancialStore } from "@/stores/useFinancialStore";
-import type { Expense } from "@/types";
+import type { Expense, ExpenseUpdateInput } from "@/types";
 import type { ExpenseFormData } from "@/pages/expenses/expense.schema";
 
 import { Button } from "@/components/ui/button";
@@ -31,7 +31,7 @@ import {
   type ExpenseSort,
   type ExpenseSortColumn,
 } from "@/pages/expenses/expense-table-utils";
-import { paymentStatuses } from "@/pages/expenses/expense.schema";
+import { expenseTypes, paymentStatuses } from "@/pages/expenses/expense.schema";
 import { PaginationControls } from "@/components/common/pagination/PaginationControls";
 
 const paymentStatusStyles: Record<
@@ -73,6 +73,11 @@ const formatCurrency = (value: number) =>
 const formatDate = (value: string) =>
   new Intl.DateTimeFormat("pt-BR").format(new Date(`${value}T00:00:00`));
 
+const expenseTypeLabels = {
+  fixa: "Fixa",
+  variavel: "Variável",
+} as const;
+
 export default function Expenses() {
   const { notify, isActive } = useToast();
   const userId = useAuthStore((state) => state.user?.id);
@@ -105,6 +110,9 @@ export default function Expenses() {
   const [filterOpen, setFilterOpen] = useState(false);
   const [selectedCategoryId, setSelectedCategoryId] = useState("all");
   const [selectedPaymentStatus, setSelectedPaymentStatus] = useState("all");
+  const [selectedExpenseType, setSelectedExpenseType] = useState("all");
+  const [selectedInstallmentTotal, setSelectedInstallmentTotal] =
+    useState("all");
   const [isActionLoading, setIsActionLoading] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
   const [sort, setSort] = useState<ExpenseSort | null>(null);
@@ -114,6 +122,18 @@ export default function Expenses() {
   const categoryById = useMemo(
     () => new Map(categories.map((category) => [category.id, category])),
     [categories]
+  );
+
+  const installmentTotals = useMemo(
+    () =>
+      Array.from(
+        new Set(
+          expenses
+            .map((expense) => expense.total_parcelas)
+            .filter((total) => total > 1)
+        )
+      ).sort((first, second) => first - second),
+    [expenses]
   );
 
   const filteredExpenses = useMemo(
@@ -127,10 +147,20 @@ export default function Expenses() {
         const matchesPaymentStatus =
           selectedPaymentStatus === "all" ||
           expense.status_pagamento === selectedPaymentStatus;
+        const matchesExpenseType =
+          selectedExpenseType === "all" ||
+          expense.tipo_despesa === selectedExpenseType;
+        const matchesInstallmentTotal =
+          selectedInstallmentTotal === "all" ||
+          (selectedInstallmentTotal === "single"
+            ? expense.total_parcelas === 1
+            : expense.total_parcelas === Number(selectedInstallmentTotal));
 
         return (
           matchesCategory &&
           matchesPaymentStatus &&
+          matchesExpenseType &&
+          matchesInstallmentTotal &&
           matchesColumnFilters(expense, columnFilters)
         );
       }),
@@ -138,6 +168,8 @@ export default function Expenses() {
       expenses,
       selectedCategoryId,
       selectedPaymentStatus,
+      selectedExpenseType,
+      selectedInstallmentTotal,
       categoryById,
       columnFilters,
     ]
@@ -198,7 +230,15 @@ export default function Expenses() {
       };
 
       const save = editingExpense
-        ? updateExpense(editingExpense.id, payload)
+        ? updateExpense(editingExpense.id, {
+            categoria_id: payload.categoria_id,
+            nome: payload.nome,
+            descricao: payload.descricao,
+            valor: payload.valor,
+            data_gasto: payload.data_gasto,
+            status_pagamento: payload.status_pagamento,
+            tipo_despesa: payload.tipo_despesa,
+          } satisfies ExpenseUpdateInput)
         : createExpense(userId, payload);
       const success = await save.catch(() => false);
 
@@ -336,6 +376,8 @@ export default function Expenses() {
   const clearFilters = () => {
     setSelectedCategoryId("all");
     setSelectedPaymentStatus("all");
+    setSelectedExpenseType("all");
+    setSelectedInstallmentTotal("all");
     setColumnFilters(EMPTY_COLUMN_FILTERS);
     setCurrentPage(1);
   };
@@ -343,6 +385,8 @@ export default function Expenses() {
   const activeFilterCount = [
     selectedCategoryId !== "all",
     selectedPaymentStatus !== "all",
+    selectedExpenseType !== "all",
+    selectedInstallmentTotal !== "all",
     columnFilters.name.trim() !== "",
     columnFilters.dateFrom !== "" || columnFilters.dateTo !== "",
     columnFilters.minValue !== "" || columnFilters.maxValue !== "",
@@ -368,6 +412,15 @@ export default function Expenses() {
         setCurrentPage(1);
       },
     },
+    filter: { active, onClear, content },
+    disabled: isActionLoading,
+  });
+
+  const columnFilterControl = (
+    active: boolean,
+    onClear: () => void,
+    content: ReactNode
+  ) => ({
     filter: { active, onClear, content },
     disabled: isActionLoading,
   });
@@ -447,6 +500,77 @@ export default function Expenses() {
             {paymentStatuses.map((status) => (
               <option key={status.value} value={status.value}>
                 {status.label}
+              </option>
+            ))}
+          </NativeSelect>
+        </Label>
+      ),
+    },
+    {
+      id: "tipo_despesa",
+      label: "Tipo",
+      headerClassName: "w-24",
+      renderCell: (expense) => (
+        <span className="inline-flex rounded-md bg-muted px-2.5 py-1 text-xs">
+          {expenseTypeLabels[expense.tipo_despesa] ?? "Variável"}
+        </span>
+      ),
+      ...columnFilterControl(
+        selectedExpenseType !== "all",
+        () => {
+          setSelectedExpenseType("all");
+          setCurrentPage(1);
+        },
+        <Label className="flex-col items-stretch">
+          Tipo de despesa
+          <NativeSelect
+            aria-label="Filtrar tipo"
+            value={selectedExpenseType}
+            onChange={(event) => {
+              setSelectedExpenseType(event.target.value);
+              setCurrentPage(1);
+            }}
+          >
+            <option value="all">Todos os tipos</option>
+            {expenseTypes.map((type) => (
+              <option key={type.value} value={type.value}>
+                {type.label}
+              </option>
+            ))}
+          </NativeSelect>
+        </Label>
+      ),
+    },
+    {
+      id: "parcela",
+      label: "Parcela",
+      headerClassName: "w-24",
+      cellClassName: "tabular-nums",
+      renderCell: (expense) =>
+        expense.total_parcelas > 1
+          ? `${expense.numero_parcela}/${expense.total_parcelas}`
+          : "—",
+      ...columnFilterControl(
+        selectedInstallmentTotal !== "all",
+        () => {
+          setSelectedInstallmentTotal("all");
+          setCurrentPage(1);
+        },
+        <Label className="flex-col items-stretch">
+          Parcelamento
+          <NativeSelect
+            aria-label="Filtrar parcela"
+            value={selectedInstallmentTotal}
+            onChange={(event) => {
+              setSelectedInstallmentTotal(event.target.value);
+              setCurrentPage(1);
+            }}
+          >
+            <option value="all">Todas as parcelas</option>
+            <option value="single">Não parceladas</option>
+            {installmentTotals.map((total) => (
+              <option key={total} value={total}>
+                {total} parcelas
               </option>
             ))}
           </NativeSelect>
@@ -713,7 +837,7 @@ export default function Expenses() {
             getRowKey={(expense) => expense.id}
             isRowSelected={(expense) => selectedExpenseIds.has(expense.id)}
             labelledBy="expenses-list-title"
-            tableClassName="min-w-[850px] table-fixed"
+            tableClassName="min-w-[980px] table-fixed"
           />
         )}
       </div>

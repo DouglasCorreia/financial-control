@@ -69,6 +69,10 @@ const expense = (data_gasto: string, valor: number): Expense => ({
   valor,
   data_gasto,
   status_pagamento: "a_pagar",
+  tipo_despesa: "variavel",
+  grupo_parcelamento_id: null,
+  numero_parcela: 1,
+  total_parcelas: 1,
   created_at: null,
 });
 
